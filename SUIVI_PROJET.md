@@ -19,6 +19,22 @@ qu'un second inventaire dérive silencieusement de la réalité comme celui qui 
 jusqu'au 2026-07-17 (encore `/admin/joueurs`, `/admin/poolers`, `/admin/rosters` comme pages
 admin courantes, alors que ces routes avaient été consolidées en pages hub à onglets).
 
+### 2026-11-29
+
+**[Feat] — Colonne « Écart » dans les classements** (`app/components/SummaryTable.tsx`, `app/app/classement/PositionSummaryTable.tsx`) :
+- Points de retard sur le premier, dans le tableau sommaire (saison, mensuel, hebdo, quotidien, accueil) ; dans la vue par position, sur le premier de la colonne triée. Données déjà chargées, aucune lecture de plus.
+- Commit : `5a8c5c6`
+
+**[Feat] — Bouton « Vider le cache de l'app »** (`app/components/ClearCacheButton.tsx`, `/compte`, `/aide` Installation) :
+- Vide les caches du navigateur et force la mise à jour du service worker, puis recharge. Le service worker n'est **pas** désinscrit (ça couperait les push de l'appareil) ; connexion et préférences gardées.
+- Commit : `5a8c5c6`
+
+**[Feat] — Tableau d'honneur** (`supabase_migrations/pool_honor_roll.sql`, `python_script/import_honor_roll.py`, `app/lib/honorRoll.ts`, `app/app/tableau-honneur/`) :
+- Marqueur (`standing_awards.php`) ne donne que les 3 premiers par saison (2011-12 à 2025-26) et un bilan (saisons, 1re à 5e places) ; les classements complets des saisons passées (`standing_cum.php`) renvoient « Page introuvable ». Décision de David : bilan de Marqueur importé comme point de départ (`pool_honor_baseline`, `through_season`), saisons suivantes ajoutées par-dessus.
+- Jumelage des noms aux comptes : exact sans accents, alias « Sébastien St-L. » → « Sébastien S. » (validé par David). Les accents du bilan sont encodés deux fois sur Marqueur (« &amp;Eacute; »).
+- Fin de saison : l'admin enregistre les 8 positions et les points depuis `/tableau-honneur` (aperçu, remplace un enregistrement précédent de la même saison).
+- Commit : à venir
+
 ### 2026-11-25
 
 **[Feat] — Durée minimale sur LTIR : exception élargie** (`app/app/gestion-effectifs/actions.ts`, `GestionEffectifsManager.tsx`, `app/app/aide/LtirRulesContent.tsx`) :

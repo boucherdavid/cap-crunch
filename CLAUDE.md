@@ -302,6 +302,7 @@ Hockey_Pool_App/
 - `ltir_requests` (demandes de mise sur LTIR en attente d'approbation admin — voir section 6)
 - `nhl_transaction_alerts` (signatures, échanges et changements d'équipe de la LNH déjà signalés —
   voir section 6, « Signatures et échanges de la LNH »)
+- `pool_honor_roll`/`pool_honor_baseline` (tableau d'honneur, `/tableau-honneur` — voir section 5)
 - `contract_change_alerts` (salaires modifiés d'un import à l'autre — filet de sécurité, voir
   section 6, « Python »)
 - `ltir_return_watch` (joueurs sur LTIR de retour au jeu, avec date limite de réintégration —
@@ -373,6 +374,11 @@ attaquants/défenseurs/gardiens absents de tout alignement ET sous contrat pour 
 classés selon les points avec `scoring_config` ; total ou points par match (minimum 25 % des matchs
 du meneur, moitié pour les gardiens) ; saison en cours ou précédente via `?saison=precedente` ;
 filtres équipe et salaire maximum saisi en M$ (2026-11-02), appliqués à l'écran sans lecture de plus)
+`/tableau-honneur` (menu Le pool — David, 2026-11-29 : podiums de 2011-12 à 2025-26 importés de
+Marqueur par `python_script/import_honor_roll.py` (ponctuel, dry-run / `--apply`), puis les 8 positions
+enregistrées par l'admin en fin de saison (« Enregistrer le classement final », `getStandings()`) ; bilan
+= celui de Marqueur jusqu'à `through_season` + saisons plus récentes — `lib/honorRoll.ts`, en cache,
+vidé par `updateTag('honor-roll')` ; tables `pool_honor_roll`/`pool_honor_baseline`)
 `/comparaison-marqueur` (redirection vers `/admin/effectifs?tab=marqueur` depuis le 2026-10-17 —
 voir section 6)
 `/listes` (« Mes listes », menu Mon équipe —
@@ -655,7 +661,7 @@ sont deux natures de contenu différentes.**
 | Section | Contenu |
 |---|---|
 | Mon équipe (nouveau nom de groupe — le lien "Mon alignement", ex-"Mon équipe", garde son nom de page inchangé depuis le renommage plus haut le même jour) | Mon alignement · Gestion d'effectifs · Simulation · Mes listes (ajouté le 2026-09-27) — "ce qui m'appartient / que je contrôle" |
-| Le pool | Classement · Tous les alignements (ex-"Équipes") · Meilleurs joueurs disponibles (2026-10-05) · Marché des échanges (2026-10-03) · Journal des activités (ex-« Journal des transactions », renommé le 2026-10-17, route `/journal-transactions` inchangée) — les liens Marqueur ont été retirés du menu le 2026-10-17 — "ce qui concerne les autres poolers". Le groupe "Classement du pool" a été retiré le 2026-09-30 (David) : un seul lien Classement, avec un sélecteur Quotidien / Saison complète (défaut) / Mensuel / Hebdomadaire en haut de la page (`app/classement/PeriodSelector.tsx`, routes `/classement`, `/classement/mensuel`, `/classement/hebdomadaire` inchangées ; `/classement/quotidien?jour=` ajouté le 2026-10-25 — points officiels d'une journée, hier par défaut ; sur l'accueil, `DailyStandingsCards` remplace les cartes du pointage en direct dès que la soirée est terminée ET importée ; bouton « Global | Par position » au-dessus du tableau, 2026-10-21 : totaux attaquants/défenseurs/gardiens par pooler, `app/classement/PositionSummaryTable.tsx`, simple addition des `PlayerContrib` déjà chargés, choix gardé dans le navigateur) |
+| Le pool | Classement · Tous les alignements (ex-"Équipes") · Meilleurs joueurs disponibles (2026-10-05) · Marché des échanges (2026-10-03) · Journal des activités (ex-« Journal des transactions », renommé le 2026-10-17, route `/journal-transactions` inchangée) · Tableau d'honneur (2026-11-29) — les liens Marqueur ont été retirés du menu le 2026-10-17 — "ce qui concerne les autres poolers". Le groupe "Classement du pool" a été retiré le 2026-09-30 (David) : un seul lien Classement, avec un sélecteur Quotidien / Saison complète (défaut) / Mensuel / Hebdomadaire en haut de la page (`app/classement/PeriodSelector.tsx`, routes `/classement`, `/classement/mensuel`, `/classement/hebdomadaire` inchangées ; `/classement/quotidien?jour=` ajouté le 2026-10-25 — points officiels d'une journée, hier par défaut ; sur l'accueil, `DailyStandingsCards` remplace les cartes du pointage en direct dès que la soirée est terminée ET importée ; bouton « Global | Par position » au-dessus du tableau, 2026-10-21 : totaux attaquants/défenseurs/gardiens par pooler, `app/classement/PositionSummaryTable.tsx`, simple addition des `PlayerContrib` déjà chargés, choix gardé dans le navigateur) |
 | Soir de match (2026-10-16) | En direct · Gardiens partants · Trios et paires (sorti d'Analytique) — ce qu'on consulte avant et pendant les matchs ; famille `soir-de-match` (lune, jaune) aussi sur les cartes « Pointage de la soirée » et « Gardiens du pool ce soir » de l'accueil |
 | Calendrier LNH (lien autonome, ex-sous-item de "Statistiques", sorti le 2026-09-23 (suite) — entre Le pool et Statistiques) | Le résumé personnel "mes joueurs cette semaine" a été extrait dans un onglet séparé sur `/poolers/[id]`, voir ci-dessous — cette page ne garde que la navigation jour par jour |
 | Statistiques (ex-partie de "LNH") | LNH · Projections · AHL |

@@ -215,6 +215,24 @@ const SECTIONS: Section[] = [
     ),
   },
   {
+    id: 'guide-honneur',
+    tab: 'guide',
+    title: 'Tableau d\'honneur',
+    keywords: 'tableau honneur historique titres champions podium saisons passees bilan positions finales',
+    href: '/tableau-honneur',
+    content: (
+      <div>
+        <p className="text-sm text-gray-600 mb-3">
+          Accède-y via <strong>Le pool → Tableau d&apos;honneur</strong>.
+        </p>
+        <ul className="text-sm text-gray-700 space-y-1.5">
+          <li>• Le <strong>bilan</strong> compte, pour chaque pooler, les saisons jouées et le nombre de 1res à 5es places — trié par nombre de titres.</li>
+          <li>• <strong>Saison par saison</strong> : le podium de chaque saison depuis 2011-12 (repris de Marqueur.com), puis le classement final complet, avec les points, à partir de 2026-27.</li>
+        </ul>
+      </div>
+    ),
+  },
+  {
     id: 'guide-effectifs',
     tab: 'guide',
     title: 'Gestion d\'effectifs',

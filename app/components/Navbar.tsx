@@ -106,6 +106,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Meilleurs joueurs disponibles', href: '/meilleurs-disponibles' },
       { label: 'Marché des échanges', href: '/marche-echanges' },
       { label: 'Journal des activités', href: '/journal-transactions' },
+      { label: "Tableau d'honneur", href: '/tableau-honneur' },
     ],
   },
   {
@@ -234,6 +235,7 @@ const PAGE_WIDTHS: Record<string, { box: string; flush: boolean }> = {
   '/planification': { box: 'max-w-3xl mx-auto', flush: false },
   '/classement': { box: 'max-w-4xl mx-auto px-4', flush: true },
   '/listes': { box: 'max-w-4xl mx-auto px-4', flush: true },
+  '/tableau-honneur': { box: 'max-w-4xl mx-auto px-4', flush: true },
   '/poolers': { box: 'max-w-5xl mx-auto px-4', flush: true },
   '/marche-echanges': { box: 'max-w-5xl mx-auto px-4', flush: true },
   '/calendrier': { box: 'max-w-5xl mx-auto px-4', flush: true },
