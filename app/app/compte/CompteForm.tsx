@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { updatePasswordAction, updateNameAction, updateEmailAction, testEmailAction } from './actions'
 import PushToggle from './PushToggle'
+import ClearCacheButton from '@/components/ClearCacheButton'
 
 type Profile = {
   name: string
@@ -214,6 +215,16 @@ export default function CompteForm({ profile }: { profile: Profile }) {
               <p className={`text-sm ${emailTestMsg.type === 'ok' ? 'text-green-600' : 'text-red-600'}`}>{emailTestMsg.text}</p>
             )}
         </div>
+      </div>
+
+      {/* Cache de l'app (David, 2026-11-29) */}
+      <div className="bg-white rounded-lg shadow p-6">
+        <h2 className="font-bold text-lg text-gray-800 mb-2">Problème de mise à jour</h2>
+        <p className="text-sm text-gray-600 mb-4">
+          Si l&apos;app n&apos;affiche pas les dernières nouveautés ou semble bloquée sur une ancienne version, vide son cache.
+          Tu restes connecté et tes notifications restent actives.
+        </p>
+        <ClearCacheButton />
       </div>
 
       {/* Mot de passe */}

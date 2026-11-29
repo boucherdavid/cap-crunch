@@ -26,6 +26,7 @@ export default function SummaryTable({ standings }: { standings: PoolerStanding[
               <th className="px-4 py-2 text-left w-8">#</th>
               <th className="px-4 py-2 text-left">Pooler</th>
               <th className="px-2 py-2 text-blue-500">PTS</th>
+              <th className="px-2 py-2" title="Points de retard sur le premier">Écart</th>
               <th className="px-2 py-2 hidden sm:table-cell" title="Matchs joués par ses joueurs pendant qu'ils étaient actifs">MJ</th>
               <th className="px-2 py-2 whitespace-nowrap" title="Points par match joué">PTS/MJ</th>
               <th className="px-2 py-2 hidden sm:table-cell">B</th>
@@ -37,6 +38,8 @@ export default function SummaryTable({ standings }: { standings: PoolerStanding[
           </thead>
           <tbody className="divide-y divide-gray-100">
             {standings.map((pooler, i) => {
+              // Écart avec le premier (David, 2026-11-29) — standings est déjà trié par points.
+              const gap = (standings[0]?.totalPoints ?? 0) - pooler.totalPoints
               // Tous les joueurs, comme PTS (David, 2026-10-11) : les totaux de chaque joueur ne
               // comptent déjà que ses périodes actives, y compris pour un joueur parti ou en réserve.
               const all      = pooler.players
@@ -65,6 +68,7 @@ export default function SummaryTable({ standings }: { standings: PoolerStanding[
                     </Link>
                   </td>
                   <td className="px-2 py-2.5 text-center font-bold text-blue-600">{fmtPts(pooler.totalPoints)}</td>
+                  <td className="px-2 py-2.5 text-center text-gray-500 whitespace-nowrap">{gap > 0 ? `−${fmtPts(gap)}` : '—'}</td>
                   <td className="px-2 py-2.5 text-center text-gray-600 hidden sm:table-cell">{gamesPlayed}</td>
                   <td className="px-2 py-2.5 text-center text-gray-700 font-medium">{fmtPtsPerGame(pooler.totalPoints, gamesPlayed)}</td>
                   <td className="px-2 py-2.5 text-center text-gray-600 hidden sm:table-cell">{goals}</td>

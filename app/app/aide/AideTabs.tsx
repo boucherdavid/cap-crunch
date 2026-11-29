@@ -6,6 +6,7 @@ import type { LtirSettings } from '@/lib/ltirEligibility'
 import LtirRulesContent, { LtirMinDaysContext, LtirSettingsContext } from './LtirRulesContent'
 import CapFactorContent, { CapFactorContext, type CapFactorInfo } from './CapFactorContent'
 import SigningLimitsContent, { SigningLimitsContext, type SigningLimits } from './SigningLimitsContent'
+import ClearCacheButton from '@/components/ClearCacheButton'
 import WaiverDeadlineText, { WaiverDaysContext } from './WaiverDeadlineText'
 
 type TabId = 'installation' | 'guide' | 'reglements'
@@ -150,6 +151,23 @@ const SECTIONS: Section[] = [
           <li>• <strong>Tourne ton téléphone en paysage</strong> pour voir toutes les colonnes (équipe, statistiques détaillées, contrats des saisons suivantes…).</li>
           <li>• Si l&apos;application installée refuse de passer en paysage, désinstalle-la puis réinstalle-la (voir ci-dessus) — une ancienne version bloquait le mode paysage.</li>
         </ul>
+      </div>
+    ),
+  },
+
+  {
+    id: 'install-cache',
+    tab: 'installation',
+    title: 'L’app ne se met pas à jour',
+    keywords: 'cache vider mise a jour ancienne version bloque rafraichir recharger probleme',
+    content: (
+      <div>
+        <ul className="text-sm text-gray-700 space-y-1.5 mb-3">
+          <li>• Si l&apos;app n&apos;affiche pas les dernières nouveautés ou semble bloquée sur une ancienne version, clique sur le bouton ci-dessous.</li>
+          <li>• Il vide le cache de l&apos;app sur cet appareil et recharge la page. Tu restes connecté et tes notifications restent actives.</li>
+          <li>• Le même bouton se trouve aussi dans <strong>Mon compte</strong>.</li>
+        </ul>
+        <ClearCacheButton />
       </div>
     ),
   },
