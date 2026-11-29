@@ -6,6 +6,7 @@ import type { LtirSettings } from '@/lib/ltirEligibility'
 import LtirRulesContent, { LtirMinDaysContext, LtirSettingsContext } from './LtirRulesContent'
 import CapFactorContent, { CapFactorContext, type CapFactorInfo } from './CapFactorContent'
 import SigningLimitsContent, { SigningLimitsContext, type SigningLimits } from './SigningLimitsContent'
+import ClearCacheButton from '@/components/ClearCacheButton'
 import WaiverDeadlineText, { WaiverDaysContext } from './WaiverDeadlineText'
 
 type TabId = 'installation' | 'guide' | 'reglements'
@@ -154,6 +155,23 @@ const SECTIONS: Section[] = [
     ),
   },
 
+  {
+    id: 'install-cache',
+    tab: 'installation',
+    title: 'L’app ne se met pas à jour',
+    keywords: 'cache vider mise a jour ancienne version bloque rafraichir recharger probleme',
+    content: (
+      <div>
+        <ul className="text-sm text-gray-700 space-y-1.5 mb-3">
+          <li>• Si l&apos;app n&apos;affiche pas les dernières nouveautés ou semble bloquée sur une ancienne version, clique sur le bouton ci-dessous.</li>
+          <li>• Il vide le cache de l&apos;app sur cet appareil et recharge la page. Tu restes connecté et tes notifications restent actives.</li>
+          <li>• Le même bouton se trouve aussi dans <strong>Mon compte</strong>.</li>
+        </ul>
+        <ClearCacheButton />
+      </div>
+    ),
+  },
+
   // ── GUIDE D'UTILISATION ───────────────────────────────────────────────────
   {
     id: 'guide-equipe',
@@ -192,6 +210,24 @@ const SECTIONS: Section[] = [
           <li>• Chaque ligne affiche le <strong>rang</strong> au classement et la <strong>masse salariale</strong> utilisée.</li>
           <li>• Chaque carte montre aussi les <strong>signatures de la saison</strong> : agents libres et remplaçants LTIR utilisés sur la limite permise, avec le nom des joueurs signés. Le compte passe en ambre à une signature de la limite et en rouge une fois la limite atteinte.</li>
           <li>• Clique sur un pooler pour ouvrir son alignement complet (même vue que <strong>Mon alignement</strong>, mais pour lui).</li>
+        </ul>
+      </div>
+    ),
+  },
+  {
+    id: 'guide-honneur',
+    tab: 'guide',
+    title: 'Tableau d\'honneur',
+    keywords: 'tableau honneur historique titres champions podium saisons passees bilan positions finales',
+    href: '/tableau-honneur',
+    content: (
+      <div>
+        <p className="text-sm text-gray-600 mb-3">
+          Accède-y via <strong>Le pool → Tableau d&apos;honneur</strong>.
+        </p>
+        <ul className="text-sm text-gray-700 space-y-1.5">
+          <li>• Le <strong>bilan</strong> compte, pour chaque pooler, les saisons jouées et le nombre de 1res à 5es places — trié par nombre de titres.</li>
+          <li>• <strong>Saison par saison</strong> : le podium de chaque saison depuis 2011-12 (repris de Marqueur.com), puis le classement final complet, avec les points, à partir de 2026-27.</li>
         </ul>
       </div>
     ),
