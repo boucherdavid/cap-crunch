@@ -78,8 +78,8 @@ export default function PositionSummaryTable({ standings }: { standings: PoolerS
                 </Fragment>
               ))}
               <th rowSpan={2} className="px-2 py-2 border-l border-gray-200">{sortButton('total', 'Total')}</th>
-              <th rowSpan={2} className="px-2 py-2 uppercase tracking-wide whitespace-nowrap" title="Écart avec le premier de la colonne triée">Éc. 1er</th>
-              <th rowSpan={2} className="px-2 py-2 uppercase tracking-wide whitespace-nowrap" title="Écart avec le pooler juste devant, selon la colonne triée">Éc. préc.</th>
+              <th rowSpan={2} className="px-2 py-2 uppercase tracking-wide whitespace-nowrap" title="Écart avec le premier de la colonne triée">1er</th>
+              <th rowSpan={2} className="px-2 py-2 uppercase tracking-wide whitespace-nowrap" title="Écart avec le pooler juste devant, selon la colonne triée">Préc.</th>
             </tr>
             <tr className="uppercase tracking-wide">
               {GROUPS.map(g => (
@@ -131,7 +131,7 @@ export default function PositionSummaryTable({ standings }: { standings: PoolerS
         </table>
       </div>
       <p className="px-4 py-2 text-xs text-gray-400 border-t border-gray-100">
-        En vert : le meilleur de chaque colonne. Éc. 1er et Éc. préc. : retard sur le premier et sur le pooler juste devant, selon la colonne triée. Seuls les matchs joués comme actif comptent, y compris pour un joueur parti depuis.
+        En vert : le meilleur de chaque colonne. 1er et Préc. : retard sur le premier et sur le pooler juste devant, selon la colonne triée. Seuls les matchs joués comme actif comptent, y compris pour un joueur parti depuis.
       </p>
     </div>
   )
