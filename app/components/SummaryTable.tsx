@@ -26,8 +26,8 @@ export default function SummaryTable({ standings }: { standings: PoolerStanding[
               <th className="px-4 py-2 text-left w-8">#</th>
               <th className="px-4 py-2 text-left">Pooler</th>
               <th className="px-2 py-2 text-blue-500">PTS</th>
-              <th className="px-2 py-2 whitespace-nowrap" title="Écart avec le premier : points de retard sur le meneur">1er</th>
-              <th className="px-2 py-2 whitespace-nowrap" title="Écart avec le précédent : points de retard sur le pooler juste devant">Préc.</th>
+              <th className="px-2 py-2 whitespace-nowrap" title="Écart avec le premier : points de retard sur le meneur">Δ1</th>
+              <th className="px-2 py-2 whitespace-nowrap" title="Écart avec le précédent : points de retard sur le pooler juste devant">Δ↑</th>
               <th className="px-2 py-2 hidden sm:table-cell" title="Matchs joués par ses joueurs pendant qu'ils étaient actifs">MJ</th>
               <th className="px-2 py-2 whitespace-nowrap" title="Points par match joué">PTS/MJ</th>
               <th className="px-2 py-2 hidden sm:table-cell">B</th>
