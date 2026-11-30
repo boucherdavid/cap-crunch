@@ -19,6 +19,12 @@ qu'un second inventaire dérive silencieusement de la réalité comme celui qui 
 jusqu'au 2026-07-17 (encore `/admin/joueurs`, `/admin/poolers`, `/admin/rosters` comme pages
 admin courantes, alors que ces routes avaient été consolidées en pages hub à onglets).
 
+### 2026-11-30
+
+**[Feat] — Deux colonnes d'écart dans les classements** (`app/components/SummaryTable.tsx`, `app/app/classement/PositionSummaryTable.tsx`) :
+- « Écart » renommée « Éc. 1er » (retard sur le meneur) ; ajout de « Éc. préc. » (retard sur le pooler juste devant). Vue par position : selon la colonne triée. Noms courts, explication en infobulle.
+- Commit : à venir
+
 ### 2026-11-29
 
 **[Feat] — Colonne « Écart » dans les classements** (`app/components/SummaryTable.tsx`, `app/app/classement/PositionSummaryTable.tsx`) :
