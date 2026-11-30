@@ -23,7 +23,7 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 
 **[Feat] — Deux colonnes d'écart dans les classements** (`app/components/SummaryTable.tsx`, `app/app/classement/PositionSummaryTable.tsx`) :
 - « Écart » renommée « Δ1 » (retard sur le meneur) ; ajout de « Δ↑ » (retard sur le pooler juste devant), sous un en-tête commun « Écart ». Vue par position : selon la colonne triée. Noms courts, explication en infobulle.
-- Commit : à venir
+- Commits : `dd7fc4e`, `6b28847`, `a895fc6`, `83e6431` ; promu en prod par David (`7538d9e`)
 
 ### 2026-11-29
 
