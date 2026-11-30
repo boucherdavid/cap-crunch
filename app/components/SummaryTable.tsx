@@ -23,18 +23,21 @@ export default function SummaryTable({ standings }: { standings: PoolerStanding[
         <table className="w-full text-sm">
           <thead className="bg-gray-50 text-xs text-gray-400 uppercase tracking-wide">
             <tr>
-              <th className="px-4 py-2 text-left w-8">#</th>
-              <th className="px-4 py-2 text-left">Pooler</th>
-              <th className="px-2 py-2 text-blue-500">PTS</th>
-              <th className="px-2 py-2 whitespace-nowrap" title="Écart avec le premier : points de retard sur le meneur">Δ1</th>
-              <th className="px-2 py-2 whitespace-nowrap" title="Écart avec le précédent : points de retard sur le pooler juste devant">Δ↑</th>
-              <th className="px-2 py-2 hidden sm:table-cell" title="Matchs joués par ses joueurs pendant qu'ils étaient actifs">MJ</th>
-              <th className="px-2 py-2 whitespace-nowrap" title="Points par match joué">PTS/MJ</th>
-              <th className="px-2 py-2 hidden sm:table-cell">B</th>
-              <th className="px-2 py-2 hidden sm:table-cell">A</th>
-              <th className="px-2 py-2 hidden sm:table-cell">V</th>
-              <th className="px-2 py-2 hidden sm:table-cell">DP</th>
-              <th className="px-2 py-2 hidden sm:table-cell">BL</th>
+              <th rowSpan={2} className="px-4 py-2 text-left w-8">#</th>
+              <th rowSpan={2} className="px-4 py-2 text-left">Pooler</th>
+              <th rowSpan={2} className="px-2 py-2 text-blue-500">PTS</th>
+              <th colSpan={2} className="px-2 pt-2 pb-0.5 border-b border-gray-200" title="Points de retard au classement">Écart</th>
+              <th rowSpan={2} className="px-2 py-2 hidden sm:table-cell" title="Matchs joués par ses joueurs pendant qu'ils étaient actifs">MJ</th>
+              <th rowSpan={2} className="px-2 py-2 whitespace-nowrap" title="Points par match joué">PTS/MJ</th>
+              <th rowSpan={2} className="px-2 py-2 hidden sm:table-cell">B</th>
+              <th rowSpan={2} className="px-2 py-2 hidden sm:table-cell">A</th>
+              <th rowSpan={2} className="px-2 py-2 hidden sm:table-cell">V</th>
+              <th rowSpan={2} className="px-2 py-2 hidden sm:table-cell">DP</th>
+              <th rowSpan={2} className="px-2 py-2 hidden sm:table-cell">BL</th>
+            </tr>
+            <tr>
+              <th className="px-2 pb-2 pt-1 whitespace-nowrap" title="Écart avec le premier : points de retard sur le meneur">Δ1</th>
+              <th className="px-2 pb-2 pt-1 whitespace-nowrap" title="Écart avec le précédent : points de retard sur le pooler juste devant">Δ↑</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">

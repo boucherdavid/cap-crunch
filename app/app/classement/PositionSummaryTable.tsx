@@ -78,8 +78,7 @@ export default function PositionSummaryTable({ standings }: { standings: PoolerS
                 </Fragment>
               ))}
               <th rowSpan={2} className="px-2 py-2 border-l border-gray-200">{sortButton('total', 'Total')}</th>
-              <th rowSpan={2} className="px-2 py-2 uppercase tracking-wide whitespace-nowrap" title="Écart avec le premier de la colonne triée">Δ1</th>
-              <th rowSpan={2} className="px-2 py-2 uppercase tracking-wide whitespace-nowrap" title="Écart avec le pooler juste devant, selon la colonne triée">Δ↑</th>
+              <th colSpan={2} className="px-2 pt-2 pb-1 uppercase tracking-wide border-b border-gray-200" title="Points de retard, selon la colonne triée">Écart</th>
             </tr>
             <tr className="uppercase tracking-wide">
               {GROUPS.map(g => (
@@ -93,6 +92,8 @@ export default function PositionSummaryTable({ standings }: { standings: PoolerS
                   </th>
                 </Fragment>
               ))}
+              <th className="px-2 pb-2 whitespace-nowrap" title="Écart avec le premier de la colonne triée">Δ1</th>
+              <th className="px-2 pb-2 whitespace-nowrap" title="Écart avec le pooler juste devant, selon la colonne triée">Δ↑</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
