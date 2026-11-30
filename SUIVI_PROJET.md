@@ -19,6 +19,12 @@ qu'un second inventaire dérive silencieusement de la réalité comme celui qui 
 jusqu'au 2026-07-17 (encore `/admin/joueurs`, `/admin/poolers`, `/admin/rosters` comme pages
 admin courantes, alors que ces routes avaient été consolidées en pages hub à onglets).
 
+### 2026-11-30
+
+**[Feat] — Deux colonnes d'écart dans les classements** (`app/components/SummaryTable.tsx`, `app/app/classement/PositionSummaryTable.tsx`) :
+- « Écart » renommée « Δ1 » (retard sur le meneur) ; ajout de « Δ↑ » (retard sur le pooler juste devant), sous un en-tête commun « Écart ». Vue par position : selon la colonne triée. Noms courts, explication en infobulle.
+- Commit : à venir
+
 ### 2026-11-29
 
 **[Feat] — Colonne « Écart » dans les classements** (`app/components/SummaryTable.tsx`, `app/app/classement/PositionSummaryTable.tsx`) :
@@ -33,7 +39,7 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Marqueur (`standing_awards.php`) ne donne que les 3 premiers par saison (2011-12 à 2025-26) et un bilan (saisons, 1re à 5e places) ; les classements complets des saisons passées (`standing_cum.php`) renvoient « Page introuvable ». Décision de David : bilan de Marqueur importé comme point de départ (`pool_honor_baseline`, `through_season`), saisons suivantes ajoutées par-dessus.
 - Jumelage des noms aux comptes : exact sans accents, alias « Sébastien St-L. » → « Sébastien S. » (validé par David). Les accents du bilan sont encodés deux fois sur Marqueur (« &amp;Eacute; »).
 - Fin de saison : l'admin enregistre les 8 positions et les points depuis `/tableau-honneur` (aperçu, remplace un enregistrement précédent de la même saison).
-- Commit : à venir
+- Commit : `4f5b957` ; migration roulée en staging et en prod, import fait dans les deux (45 podiums, 8 lignes de bilan) ; promu en prod par David (`1811062`)
 
 ### 2026-11-25
 

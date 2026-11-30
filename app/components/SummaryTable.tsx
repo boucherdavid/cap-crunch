@@ -23,23 +23,29 @@ export default function SummaryTable({ standings }: { standings: PoolerStanding[
         <table className="w-full text-sm">
           <thead className="bg-gray-50 text-xs text-gray-400 uppercase tracking-wide">
             <tr>
-              <th className="px-4 py-2 text-left w-8">#</th>
-              <th className="px-4 py-2 text-left">Pooler</th>
-              <th className="px-2 py-2 text-blue-500">PTS</th>
-              <th className="px-2 py-2" title="Points de retard sur le premier">Écart</th>
-              <th className="px-2 py-2 hidden sm:table-cell" title="Matchs joués par ses joueurs pendant qu'ils étaient actifs">MJ</th>
-              <th className="px-2 py-2 whitespace-nowrap" title="Points par match joué">PTS/MJ</th>
-              <th className="px-2 py-2 hidden sm:table-cell">B</th>
-              <th className="px-2 py-2 hidden sm:table-cell">A</th>
-              <th className="px-2 py-2 hidden sm:table-cell">V</th>
-              <th className="px-2 py-2 hidden sm:table-cell">DP</th>
-              <th className="px-2 py-2 hidden sm:table-cell">BL</th>
+              <th rowSpan={2} className="px-4 py-2 text-left w-8">#</th>
+              <th rowSpan={2} className="px-4 py-2 text-left">Pooler</th>
+              <th rowSpan={2} className="px-2 py-2 text-blue-500">PTS</th>
+              <th colSpan={2} className="px-2 pt-2 pb-0.5 border-b border-gray-200" title="Points de retard au classement">Écart</th>
+              <th rowSpan={2} className="px-2 py-2 hidden sm:table-cell" title="Matchs joués par ses joueurs pendant qu'ils étaient actifs">MJ</th>
+              <th rowSpan={2} className="px-2 py-2 whitespace-nowrap" title="Points par match joué">PTS/MJ</th>
+              <th rowSpan={2} className="px-2 py-2 hidden sm:table-cell">B</th>
+              <th rowSpan={2} className="px-2 py-2 hidden sm:table-cell">A</th>
+              <th rowSpan={2} className="px-2 py-2 hidden sm:table-cell">V</th>
+              <th rowSpan={2} className="px-2 py-2 hidden sm:table-cell">DP</th>
+              <th rowSpan={2} className="px-2 py-2 hidden sm:table-cell">BL</th>
+            </tr>
+            <tr>
+              <th className="px-2 pb-2 pt-1 whitespace-nowrap" title="Écart avec le premier : points de retard sur le meneur">Δ1</th>
+              <th className="px-2 pb-2 pt-1 whitespace-nowrap" title="Écart avec le précédent : points de retard sur le pooler juste devant">Δ↑</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {standings.map((pooler, i) => {
-              // Écart avec le premier (David, 2026-11-29) — standings est déjà trié par points.
+              // Écarts avec le premier et avec le pooler juste devant (David, 2026-11-29 et 11-30) —
+              // standings est déjà trié par points.
               const gap = (standings[0]?.totalPoints ?? 0) - pooler.totalPoints
+              const gapPrev = i > 0 ? standings[i - 1].totalPoints - pooler.totalPoints : 0
               // Tous les joueurs, comme PTS (David, 2026-10-11) : les totaux de chaque joueur ne
               // comptent déjà que ses périodes actives, y compris pour un joueur parti ou en réserve.
               const all      = pooler.players
@@ -69,6 +75,7 @@ export default function SummaryTable({ standings }: { standings: PoolerStanding[
                   </td>
                   <td className="px-2 py-2.5 text-center font-bold text-blue-600">{fmtPts(pooler.totalPoints)}</td>
                   <td className="px-2 py-2.5 text-center text-gray-500 whitespace-nowrap">{gap > 0 ? `−${fmtPts(gap)}` : '—'}</td>
+                  <td className="px-2 py-2.5 text-center text-gray-500 whitespace-nowrap">{gapPrev > 0 ? `−${fmtPts(gapPrev)}` : '—'}</td>
                   <td className="px-2 py-2.5 text-center text-gray-600 hidden sm:table-cell">{gamesPlayed}</td>
                   <td className="px-2 py-2.5 text-center text-gray-700 font-medium">{fmtPtsPerGame(pooler.totalPoints, gamesPlayed)}</td>
                   <td className="px-2 py-2.5 text-center text-gray-600 hidden sm:table-cell">{goals}</td>
