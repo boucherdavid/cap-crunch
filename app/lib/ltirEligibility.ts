@@ -59,6 +59,7 @@ export type InjuryEligibilityInput = {
   firstSeenAt: string           // ISO timestamp
   onNhlIr: boolean              // voir isOnNhlIr()
   lastGameAt?: string | null    // dernier match de la LNH joué (ISO), voir fetchLastGameByPlayerId — seulement les `recentGameDays` derniers jours
+  gamesMissedSinceLastGame?: number | null  // matchs consécutifs de son équipe manqués depuis lastGameAt (player_lineup_status), voir fetchGamesMissedByPlayerId
 }
 
 function daysBetween(a: Date, b: Date): number {
@@ -131,6 +132,10 @@ export function playedSinceInjury(
   if (!injury.lastGameAt) return false
   const lastGame = new Date(injury.lastGameAt)
   if (lastGame.getTime() <= new Date(injury.firstSeenAt).getTime()) return false
+  // Blessé de nouveau après ce match (David, 2026-12-04, cas Hedman : listé le 25 nov., a joué le
+  // 27, remis sur la IR) : dès qu'il a manqué `relapseGames` matchs de son équipe, il n'est plus
+  // « de retour au jeu » — même seuil que la rechute d'un joueur sur LTIR (lib/ltirReturns.ts).
+  if ((injury.gamesMissedSinceLastGame ?? 0) >= settings.relapseGames) return false
   return today.getTime() - lastGame.getTime() < settings.recentGameDays * 86_400_000
 }
 

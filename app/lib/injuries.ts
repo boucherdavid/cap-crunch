@@ -61,12 +61,34 @@ export async function fetchLastGameByPlayerId(playerIds: number[], settings: Lti
   return map
 }
 
-function toInjuryInfo(row: InjuryRowLike, settings: LtirSettings, lastGameAt: string | null): InjuryInfo {
+/**
+ * Matchs consécutifs de son équipe manqués depuis le dernier match joué (player_lineup_status,
+ * importé chaque jour par scrape_ahl_assignments.py) — David, 2026-12-04. Retenu seulement si
+ * `last_played` correspond au dernier match connu : sinon le décompte date d'avant ce match.
+ */
+export async function fetchGamesMissedByPlayerId(lastGames: Map<number, string>): Promise<Map<number, number>> {
+  const map = new Map<number, number>()
+  const ids = [...lastGames.keys()]
+  if (ids.length === 0) return map
+  const { data } = await createAdminClient()
+    .from('player_lineup_status')
+    .select('player_id, games_missed, last_played')
+    .in('player_id', ids)
+  const etDay = (iso: string) => new Intl.DateTimeFormat('fr-CA', { timeZone: 'America/New_York' }).format(new Date(iso))
+  for (const r of (data ?? []) as { player_id: number; games_missed: number; last_played: string | null }[]) {
+    const last = lastGames.get(r.player_id)
+    if (last && r.last_played && r.last_played >= etDay(last)) map.set(r.player_id, r.games_missed)
+  }
+  return map
+}
+
+function toInjuryInfo(row: InjuryRowLike, settings: LtirSettings, lastGameAt: string | null, gamesMissedSinceLastGame: number | null): InjuryInfo {
   const input = {
     estReturnDate: row.est_return_date,
     firstSeenAt: row.first_seen_at,
     onNhlIr: isOnNhlIr(row.status, row.espn_status_desc, row.mp_status),
     lastGameAt,
+    gamesMissedSinceLastGame,
   }
   return {
     injuryType: row.injury_type ?? '',
@@ -113,7 +135,7 @@ export async function fetchLtirSettings(supabase: SupabaseLike): Promise<LtirSet
   }
 }
 
-type InjurySnapshotRow = InjuryRowLike & { player_id: number; nhl_id: number | null; last_game_at: string | null }
+type InjurySnapshotRow = InjuryRowLike & { player_id: number; nhl_id: number | null; last_game_at: string | null; games_missed: number | null }
 type InjurySnapshot = { rows: InjurySnapshotRow[]; settings: LtirSettings }
 
 /** Blessés (2 sources sur 3), dernier match récent et seuils LTIR — lecture brute, sans calcul
@@ -129,10 +151,12 @@ async function loadInjurySnapshot(): Promise<InjurySnapshot> {
   // Une seule source : pas encore considéré blessé (voir MIN_INJURY_SOURCES).
   const injured = (data ?? []).filter(r => countInjurySources(r) >= MIN_INJURY_SOURCES)
   const lastGames = await fetchLastGameByPlayerId(injured.map(r => r.player_id as number), settings)
+  const gamesMissed = await fetchGamesMissedByPlayerId(lastGames)
   const rows = injured.map(({ players, ...r }) => ({
     ...(r as unknown as InjuryRowLike & { player_id: number }),
     nhl_id: (players as unknown as { nhl_id: number | null } | null)?.nhl_id ?? null,
     last_game_at: lastGames.get(r.player_id as number) ?? null,
+    games_missed: gamesMissed.get(r.player_id as number) ?? null,
   }))
   return { rows, settings }
 }
@@ -140,21 +164,22 @@ async function loadInjurySnapshot(): Promise<InjurySnapshot> {
 // Même principe que getStandings (lib/standings.ts) : la version de `data_versions` change à
 // chaque écriture dans player_injuries, player_game_logs, players ou app_settings.
 const cachedInjurySnapshot = unstable_cache(
-  async (_version: number) => loadInjurySnapshot(),
-  ['injury-snapshot-v1'],
+  async (_version: string) => loadInjurySnapshot(),
+  ['injury-snapshot-v2'],
   { revalidate: 86_400 },
 )
 
 async function getInjurySnapshot(): Promise<InjurySnapshot> {
-  const version = await getDataVersion('injuries')
-  return version === null ? loadInjurySnapshot() : cachedInjurySnapshot(version)
+  // « lineup » : matchs manqués depuis le dernier match (player_lineup_status, règle 0).
+  const [version, lineup] = await Promise.all([getDataVersion('injuries'), getDataVersion('lineup')])
+  return version === null || lineup === null ? loadInjurySnapshot() : cachedInjurySnapshot(`${version}-${lineup}`)
 }
 
 /** Blessés indexés par player_id. Mis en cache (David, 2026-10-14) : `supabase` n'est plus lu,
  * gardé pour ne pas changer les appelants. */
 export async function fetchInjuriesByPlayerId(_supabase?: SupabaseLike): Promise<Map<number, InjuryInfo>> {
   const { rows, settings } = await getInjurySnapshot()
-  return new Map(rows.map(r => [r.player_id, toInjuryInfo(r, settings, r.last_game_at)]))
+  return new Map(rows.map(r => [r.player_id, toInjuryInfo(r, settings, r.last_game_at, r.games_missed)]))
 }
 
 /** Même chose, indexé par nhl_id — pour les composants qui n'ont pas le player_id interne
@@ -162,6 +187,6 @@ export async function fetchInjuriesByPlayerId(_supabase?: SupabaseLike): Promise
 export async function fetchInjuriesByNhlId(_supabase?: SupabaseLike): Promise<Map<number, InjuryInfo>> {
   const { rows, settings } = await getInjurySnapshot()
   const map = new Map<number, InjuryInfo>()
-  for (const r of rows) if (r.nhl_id) map.set(r.nhl_id, toInjuryInfo(r, settings, r.last_game_at))
+  for (const r of rows) if (r.nhl_id) map.set(r.nhl_id, toInjuryInfo(r, settings, r.last_game_at, r.games_missed))
   return map
 }
