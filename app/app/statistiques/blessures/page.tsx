@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import BlessuresTable from './BlessuresTable'
 import { computeDatesDisagree, computeLtirEligible, countInjurySources, isOnNhlIr, playedSinceInjury, MIN_INJURY_SOURCES } from '@/lib/ltirEligibility'
-import { fetchLastGameByPlayerId, fetchLtirSettings } from '@/lib/injuries'
+import { fetchGamesMissedByPlayerId, fetchLastGameByPlayerId, fetchLtirSettings } from '@/lib/injuries'
 
 export const metadata = { title: 'Blessures LNH' }
 export const dynamic = 'force-dynamic'
@@ -79,6 +79,7 @@ export default async function BlessuresPage() {
   ])
 
   const lastGames = await fetchLastGameByPlayerId((injuriesData ?? []).map(r => r.player_id as number), ltirSettings)
+  const gamesMissed = await fetchGamesMissedByPlayerId(lastGames)
 
   const rows: InjuryRow[] = (injuriesData ?? [])
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -91,6 +92,7 @@ export default async function BlessuresPage() {
         firstSeenAt: row.first_seen_at,
         onNhlIr: isOnNhlIr(row.status, row.espn_status_desc, row.mp_status),
         lastGameAt: lastGames.get(row.player_id) ?? null,
+        gamesMissedSinceLastGame: gamesMissed.get(row.player_id) ?? null,
       }
       return {
         playerId: player.id,

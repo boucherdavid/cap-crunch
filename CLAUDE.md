@@ -1719,7 +1719,10 @@ un rafraîchissement déclenché par l'action (`refreshPoolerTodo()`) ou une not
   `app_settings.ltir_recent_game_days` jours (défaut 7) n'est PAS admissible, même sur IR selon les
   trois sources (`playedSinceInjury()` ; `InjuryInfo.backInAction` → badge bleu « De retour au
   jeu »). `fetchLastGameByPlayerId()` (`lib/injuries.ts`) fournit le dernier match ; tout nouvel
-  appelant de `computeLtirEligible()` doit passer `lastGameAt`.
+  appelant de `computeLtirEligible()` doit passer `lastGameAt` et `gamesMissedSinceLastGame`.
+  Levée (David, 2026-12-04, cas Hedman — a joué le 27 nov. puis remis sur la IR) dès qu'il a
+  manqué `ltir_relapse_games` matchs consécutifs de son équipe depuis ce match
+  (`fetchGamesMissedByPlayerId()`, `player_lineup_status`, cache selon `injuries` + `lineup`).
 - **Admissibilité LTIR** (`app/lib/ltirEligibility.ts`, `computeLtirEligible()`) — règles de
   David (resserrées le 2026-09-25), dans l'ordre : (1) mis sur IR par son équipe LNH
   (`isOnNhlIr()` — CBS préfixe "IR." / ESPN "Injured Reserve") → toujours admissible ;
