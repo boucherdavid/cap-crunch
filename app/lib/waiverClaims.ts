@@ -348,6 +348,19 @@ export async function renounceAwardedWaiverClaim(saisonId: number, waiverClaimId
 // délai (COMPLETION_GRACE_HOURS), le claim passe 'blocked' pour que l'admin le traite
 // manuellement via /admin/transactions, même philosophie que cap_signing_watch. Appelé
 // paresseusement au chargement de l'onglet Ballotage, comme resolveExpiredWaiverClaims.
+/** Ballotage complété à la main par l'admin (David, 2026-12-04, cas Crevier/Vincent) : une
+ * signature dans /admin/transactions du joueur au pooler qui l'a remporté ferme la réclamation
+ * (`awarded` ou `blocked`), comme le bandeau de Gestion d'effectifs. */
+export async function completeWaiverClaimBySigning(saisonId: number, playerId: number, poolerId: string) {
+  const admin = createAdminClient()
+  await admin.from('waiver_claims')
+    .update({ status: 'resolved_claimed', resolved_at: new Date().toISOString() })
+    .eq('pool_season_id', saisonId)
+    .eq('player_id', playerId)
+    .eq('awarded_to_pooler_id', poolerId)
+    .in('status', ['awarded', 'blocked'])
+}
+
 export async function resolveExpiredAwardedClaims(saisonId: number) {
   const admin = createAdminClient()
   const cutoff = new Date(Date.now() - COMPLETION_GRACE_HOURS * 3_600_000).toISOString()

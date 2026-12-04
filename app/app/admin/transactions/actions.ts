@@ -7,7 +7,7 @@ import { computeBatchEffectiveDate } from '@/lib/gameDayLock'
 import { validateRosterLimits, getPlayerBucket } from '@/lib/rosterLimits'
 import { getEffectiveCap } from '@/lib/capUtils'
 import { isRookieProtected, hasSignedContract, NO_CONTRACT_ERROR } from '@/lib/rookieProtection'
-import { createWaiverClaimForRelease } from '@/lib/waiverClaims'
+import { completeWaiverClaimBySigning, createWaiverClaimForRelease } from '@/lib/waiverClaims'
 import { announceToPool, playerNames, poolerName } from '@/lib/poolAnnouncements'
 import { DEFAULT_NHL_MINIMUM_SALARY } from '../presaison/types'
 
@@ -596,6 +596,7 @@ export async function applyTransactionItems(
         if (error) return { error: error.message }
       }
       await log(player_id!, to_pooler_id!, null, new_player_type!)
+      await completeWaiverClaimBySigning(saisonId, player_id!, to_pooler_id!)
       continue
     }
 

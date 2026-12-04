@@ -1184,7 +1184,8 @@ push à l'attribution (« attribué à W, réclamé par A, B »). Aucun avis par
   — si le gagnant n'a rien fait 48h après `awarded_at`, `resolveExpiredAwardedClaims()` passe le
   claim à `status='blocked'` (`error_message` rempli) : l'admin traite alors manuellement via
   `/admin/transactions`, même philosophie que la protection recrue/`cap_signing_watch`
-  ci-dessus. Un claim `awarded` reste visible dans l'historique de l'onglet Ballotage
+  ci-dessus. Une signature (`sign`) du joueur au gagnant dans `/admin/transactions` ferme le claim
+  (`completeWaiverClaimBySigning`, 2026-12-04). Un claim `awarded` reste visible dans l'historique de l'onglet Ballotage
   (`STATUS_LABEL`/`STATUS_COLOR`, `BallotageTab.tsx`) pendant qu'il attend.
 - **Comptes de réclamations/refus jamais exposés aux poolers tant qu'un claim est ouvert
   (David, 2026-09-21)** — `getWaiverClaimsAction` ne renvoie plus `claimCount`/`refusedCount`
