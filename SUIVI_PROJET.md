@@ -24,7 +24,7 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 **[Fix] — LTIR : « De retour au jeu » levé quand le joueur manque de nouveau des matchs** (`app/lib/ltirEligibility.ts`, `app/lib/injuries.ts`, `statistiques/blessures/page.tsx`, `aide/LtirRulesContent.tsx`) :
 - Capture de David : Victor Hedman (TBL) sur la IR selon les trois sources (retour au plus tôt le 5 déc.), mais affiché « De retour au jeu » et non admissible. Cause : listé le 25 nov., a joué le 27, puis remis sur la IR ; la règle 0 le bloquait 7 jours après ce match.
 - Règle 0 levée dès qu'il a manqué `ltir_relapse_games` (2) matchs consécutifs de son équipe depuis son dernier match — même seuil que la rechute sur LTIR. Source : `player_lineup_status.games_missed` (import quotidien, déjà en base), retenu seulement si `last_played` correspond au dernier match connu. Cache des blessures : clé = versions `injuries` + `lineup`.
-- Commit : `<hash>`
+- Commit : `9f5dafd`
 
 ### 2026-11-30
 
