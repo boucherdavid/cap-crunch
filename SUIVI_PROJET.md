@@ -21,6 +21,11 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 
 ### 2026-12-04
 
+**[Fix] — Ballotage bloqué complété par l'admin : réclamation fermée** (`app/lib/waiverClaims.ts`, `app/app/admin/transactions/actions.ts`) :
+- Capture de David : Crevier, remporté par Vincent le 1er déc., signé à la main dans `/admin/transactions` (date du 2 déc.), restait dans « Ballotages bloqués ».
+- Une signature admin (`sign`) du joueur au pooler qui l'a remporté ferme maintenant la réclamation (`awarded` ou `blocked` → `resolved_claimed`, `completeWaiverClaimBySigning`). Réclamation n° 32 fermée à la main en prod.
+- Commit : `0c00de1`
+
 **[Fix] — LTIR : « De retour au jeu » levé quand le joueur manque de nouveau des matchs** (`app/lib/ltirEligibility.ts`, `app/lib/injuries.ts`, `statistiques/blessures/page.tsx`, `aide/LtirRulesContent.tsx`) :
 - Capture de David : Victor Hedman (TBL) sur la IR selon les trois sources (retour au plus tôt le 5 déc.), mais affiché « De retour au jeu » et non admissible. Cause : listé le 25 nov., a joué le 27, puis remis sur la IR ; la règle 0 le bloquait 7 jours après ce match.
 - Règle 0 levée dès qu'il a manqué `ltir_relapse_games` (2) matchs consécutifs de son équipe depuis son dernier match — même seuil que la rechute sur LTIR. Source : `player_lineup_status.games_missed` (import quotidien, déjà en base), retenu seulement si `last_played` correspond au dernier match connu. Cache des blessures : clé = versions `injuries` + `lineup`.
