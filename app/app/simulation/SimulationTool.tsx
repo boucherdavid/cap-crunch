@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   loadRosterForSimulationAction, listScenariosAction, loadScenarioAction,
   saveScenarioAction, deleteScenarioAction, listOtherPoolersAction, loadRecrueBankForPoolerAction,
-  loadPlayerByIdAction,
-  type SimRosterEntry, type ScenarioData,
+  loadPlayerByIdAction, loadRosterAtDateAction, loadSeasonPointsAction, loadRealPointsAction,
+  type SimRosterEntry, type ScenarioData, type SimBase,
 } from './actions'
 import { listTeamsAction } from '../repechage-agents-libres/actions'
 import { useSimState, groupRosterEntries, type RecrueOption, type SimEntry } from './useSimState'
@@ -16,15 +16,23 @@ import WatchlistPanel from '@/components/WatchlistPanel'
 const fmt = (n: number) =>
   new Intl.NumberFormat('fr-CA', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n)
 const DASH = '—'
+const fmtPts = (n: number) => new Intl.NumberFormat('fr-CA', { maximumFractionDigits: 1 }).format(n)
+const fmtDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('fr-CA', { day: 'numeric', month: 'long', timeZone: 'America/Toronto' })
+
+type SimFrom = 'depart' | 'current' | 'empty'
+const baseKeyOf = (b: SimBase) => (b.kind === 'date' ? `date:${b.date}` : b.kind)
+
+export type PointsById = Record<number, { points: number; games: number }>
 
 // Colonne de référence en lecture seule (David, 2026-09-21) — l'alignement RÉEL, sans aucun
 // toggle ni bouton, affiché à côté du panneau simulé (onglet "Mon alignement" seulement) pour
 // comparer d'un coup d'œil sans avoir à se souvenir de l'état de départ derrière les lignes
 // biffées du panneau simulé.
-function CurrentRosterColumn({ roster }: { roster: SimRosterEntry[] }) {
+function CurrentRosterColumn({ roster, title, points }: { roster: SimRosterEntry[]; title: string; points: PointsById }) {
   return (
     <div>
-      <h3 className="font-semibold text-gray-800 mb-3">Alignement actuel</h3>
+      <h3 className="font-semibold text-gray-800 mb-3">{title}</h3>
+      {roster.length === 0 && <p className="text-sm text-gray-400">Aucun joueur — la simulation part de zéro.</p>}
       <div className="space-y-2">
         {groupRosterEntries(roster).map(group => (
           <div key={group.label}>
@@ -33,7 +41,12 @@ function CurrentRosterColumn({ roster }: { roster: SimRosterEntry[] }) {
               {group.entries.map(e => (
                 <div key={e.roster_id} className="flex items-center justify-between text-sm py-1 text-gray-600">
                   <span className="truncate"><span className="text-gray-400 mr-1">{e.position ?? DASH}</span>{e.playerName}</span>
-                  <span className="text-gray-500 shrink-0">{e.cap_number > 0 ? fmt(e.cap_number) : DASH}</span>
+                  <span className="flex items-center gap-3 shrink-0">
+                    <span className="text-xs text-gray-400 w-12 text-right" title="Points cette saison, tous ses matchs">
+                      {points[e.player_id] ? `${fmtPts(points[e.player_id].points)} pts` : ''}
+                    </span>
+                    <span className="text-gray-500">{e.cap_number > 0 ? fmt(e.cap_number) : DASH}</span>
+                  </span>
                 </div>
               ))}
             </div>
@@ -59,7 +72,7 @@ function sendEntry(entry: SimEntry, from: ReturnType<typeof useSimState>, to: Re
 }
 
 export default function SimulationTool({
-  me, isAdmin = false, saisonId, season, preloadPlayerId, preloadTrade,
+  me, isAdmin = false, saisonId, season, seasonStart, preloadPlayerId, preloadTrade,
 }: {
   me: { id: string; name: string }
   // Admin : peut simuler avec l'alignement d'un autre pooler (David, 2026-10-13) — à titre
@@ -67,6 +80,8 @@ export default function SimulationTool({
   isAdmin?: boolean
   saisonId: number
   season: string
+  // Date de début de la saison du pool — date proposée pour « Alignement au… » (David, 2026-12-07).
+  seasonStart: string | null
   // Pré-remplit "Mon alignement" avec ce joueur en simulation (lien "Analyser" depuis l'onglet
   // Ballotage de /gestion-effectifs, David 2026-09-21) — pour évaluer l'impact d'une réclamation
   // avant de s'engager, sans rien soumettre pour de vrai.
@@ -79,16 +94,33 @@ export default function SimulationTool({
 
   const [loading, setLoading] = useState(true)
   const [loadErr, setLoadErr] = useState<string | null>(null)
-  const [myRoster, setMyRoster] = useState<SimRosterEntry[]>([])
+  // Alignement actuel, gardé comme référence fixe peu importe le point de départ (David, 2026-12-07).
+  const [currentRoster, setCurrentRoster] = useState<SimRosterEntry[]>([])
   const [myRecrue, setMyRecrue] = useState<RecrueOption[]>([])
   const [poolCap, setPoolCap] = useState(0)
   const [teams, setTeams] = useState<{ code: string; name: string }[]>([])
 
-  const myState = useSimState(myRoster, myRecrue)
 
   // Pooler dont l'alignement est simulé : soi-même, ou un autre pooler choisi par l'admin.
   const [subjectId, setSubjectId] = useState(me.id)
   const isOtherSubject = subjectId !== me.id
+
+  // Alignement de départ (à une date, par défaut le début de la saison) et point de départ de
+  // l'alignement simulé : le départ, l'actuel ou un alignement vide (David, 2026-12-07).
+  const defaultDate = seasonStart ?? new Date().toISOString().slice(0, 10)
+  const [departDate, setDepartDate] = useState(defaultDate)
+  const [dateInput, setDateInput] = useState(defaultDate)
+  const [departRoster, setDepartRoster] = useState<SimRosterEntry[]>([])
+  const [departLoadedFor, setDepartLoadedFor] = useState<string | null>(null)
+  const [simFrom, setSimFrom] = useState<SimFrom>('current')
+  const base: SimBase = simFrom === 'depart' ? { kind: 'date', date: departDate } : { kind: simFrom === 'empty' ? 'empty' : 'current' }
+  const baseKey = baseKeyOf(base)
+
+  const myRoster = useMemo(
+    () => (simFrom === 'empty' ? [] : simFrom === 'depart' ? departRoster : currentRoster),
+    [simFrom, departRoster, currentRoster],
+  )
+  const myState = useSimState(myRoster, myRecrue)
 
   useEffect(() => {
     setLoading(true)
@@ -101,14 +133,54 @@ export default function SimulationTool({
       if (rosterRes.error || !rosterRes.roster) {
         setLoadErr(rosterRes.error ?? "Impossible de charger l'alignement.")
       } else {
-        setMyRoster(rosterRes.roster)
+        setCurrentRoster(rosterRes.roster)
         setPoolCap(rosterRes.poolCap ?? 0)
       }
       setMyRecrue(recrueRes.players)
       setTeams(teamsRes.teams)
       setLoading(false)
     })
+  }, [saisonId, subjectId])
+
+  const [departErr, setDepartErr] = useState<string | null>(null)
+  useEffect(() => {
+    setDepartLoadedFor(null)
+    setDepartErr(null)
+    loadRosterAtDateAction(saisonId, subjectId, departDate).then(res => {
+      if (res.error || !res.roster) { setDepartErr(res.error ?? "Impossible de charger l'alignement à cette date."); return }
+      setDepartRoster(res.roster)
+      setDepartLoadedFor(`${subjectId}|${departDate}`)
+    })
+  }, [saisonId, subjectId, departDate])
+  const departReady = departLoadedFor === `${subjectId}|${departDate}`
+  // L'alignement simulé est prêt quand son point de départ est chargé.
+  const simReady = !loading && (simFrom !== 'depart' || departReady)
+
+  const resetSim = () => {
+    myState.reset()
+    setActiveScenarioId(null); setSaveAsName(''); setScenarioMsg(null)
+  }
+  const handlePickSimFrom = (next: SimFrom) => { resetSim(); setSimFrom(next) }
+  const handlePickDepartDate = (date: string) => {
+    // Le simulé ne repart à zéro que s'il est construit à partir du départ.
+    if (simFrom === 'depart') resetSim()
+    setDepartDate(date)
+  }
+
+  // Scénario sauvegardé avec un autre point de départ : appliqué une fois ce point de départ chargé.
+  const [pendingRestore, setPendingRestore] = useState<{ data: ScenarioData; key: string } | null>(null)
+  useEffect(() => {
+    if (!simReady || !pendingRestore || pendingRestore.key !== baseKey) return
+    myState.restore({ ...pendingRestore.data, currentTypeOverrides: pendingRestore.data.currentTypeOverrides ?? [] })
+    setPendingRestore(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [simReady, pendingRestore, baseKey])
+
+  // Points réels du pooler cette saison, pour comparer.
+  const [realPoints, setRealPoints] = useState<number | null>(null)
+  useEffect(() => {
+    setRealPoints(null)
+    loadRealPointsAction(saisonId, subjectId).then(res => setRealPoints(res.points)).catch(() => setRealPoints(null))
   }, [saisonId, subjectId])
 
   // Ajoute automatiquement le joueur pré-rempli (lien "Analyser" depuis Ballotage) une fois
@@ -147,7 +219,18 @@ export default function SimulationTool({
     const res = await loadScenarioAction(id)
     setScenarioBusy(false)
     if (res.error || !res.data) { setScenarioMsg(res.error ?? 'Erreur de chargement.'); return }
-    myState.restore({ ...res.data, currentTypeOverrides: res.data.currentTypeOverrides ?? [] })
+    const savedBase: SimBase = res.data.base ?? { kind: 'current' }
+    const savedKey = baseKeyOf(savedBase)
+    // Date de départ du scénario : celle de son point de départ, sinon celle gardée à part.
+    const savedDepart = savedBase.kind === 'date' ? savedBase.date : res.data.departDate
+    if (savedDepart && savedDepart !== departDate) { setDateInput(savedDepart); setDepartDate(savedDepart) }
+    if (savedKey !== baseKey || (savedBase.kind === 'date' && savedBase.date !== departDate)) {
+      myState.reset()
+      setSimFrom(savedBase.kind === 'date' ? 'depart' : savedBase.kind)
+      setPendingRestore({ data: res.data, key: savedKey })
+    } else {
+      myState.restore({ ...res.data, currentTypeOverrides: res.data.currentTypeOverrides ?? [] })
+    }
     setActiveScenarioId(id)
     setSaveAsName(scenarios.find(s => s.id === id)?.name ?? '')
   }
@@ -159,7 +242,9 @@ export default function SimulationTool({
       removed: Array.from(myState.removed),
       added: myState.added,
       addedRecrues: Array.from(myState.addedRecrues.entries()).map(([id, playerType]) => ({ id, playerType })),
-      currentTypeOverrides: [],
+      currentTypeOverrides: Array.from(myState.currentTypeOverrides.entries()).map(([playerId, playerType]) => ({ playerId, playerType })),
+      base,
+      departDate,
     }
     const res = await saveScenarioAction(saisonId, saveAsName, data)
     setScenarioBusy(false)
@@ -216,6 +301,25 @@ export default function SimulationTool({
 
   const otherName = otherPoolers.find(p => p.id === otherId)?.name ?? ''
 
+  // Points de la saison de chaque joueur affiché (David, 2026-12-07) — seulement ceux pas encore
+  // lus, à la demande : rien n'est relu en ajoutant ou retirant un joueur déjà connu.
+  const [pointsById, setPointsById] = useState<PointsById>({})
+  const neededIds = [...new Set([
+    ...myRoster.map(e => e.player_id),
+    ...departRoster.map(e => e.player_id),
+    ...currentRoster.map(e => e.player_id),
+    ...myState.entries.map(e => e.playerId),
+    ...otherState.entries.map(e => e.playerId),
+  ])].sort((a, b) => a - b)
+  const missingKey = neededIds.filter(id => !(id in pointsById)).join(',')
+  useEffect(() => {
+    if (!missingKey) return
+    const ids = missingKey.split(',').map(Number)
+    loadSeasonPointsAction(saisonId, ids)
+      .then(res => setPointsById(prev => ({ ...prev, ...res.points })))
+      .catch(() => {})
+  }, [missingKey, saisonId])
+
   // Préremplissage depuis la fiche joueur : choisir le pooler une fois la liste chargée, puis
   // envoyer son joueur chez moi une fois son alignement chargé — une seule fois chacun.
   const [tradeStep, setTradeStep] = useState<'pick' | 'send' | 'done'>(preloadTrade ? 'pick' : 'done')
@@ -264,8 +368,98 @@ export default function SimulationTool({
     </div>
   )
 
-  if (loading) return <div className="space-y-4">{subjectPicker}<p className="text-gray-400 text-sm">Chargement...</p></div>
-  if (loadErr) return <div className="space-y-4">{subjectPicker}<p className="text-red-600 text-sm">{loadErr}</p></div>
+  const activePoints = (ids: number[]) => ids.reduce((sum, id) => sum + (pointsById[id]?.points ?? 0), 0)
+  const departActiveIds = departRoster.filter(e => e.player_type === 'actif').map(e => e.player_id)
+  const simActiveIds = myState.entries.filter(e => !e.removedFlag && e.playerType === 'actif').map(e => e.playerId)
+  const baseLabel = simFrom === 'current' ? 'Alignement actuel' : simFrom === 'depart' ? `Alignement au ${fmtDay(departDate)}` : 'Alignement vide'
+  const currentActiveIds = currentRoster.filter(e => e.player_type === 'actif').map(e => e.player_id)
+  const pointsReady = !missingKey
+  const currentPts = activePoints(currentActiveIds)
+  // Écart avec l'alignement actuel, affiché sous les totaux Départ et Simulé.
+  const vsCurrent = (pts: number) => {
+    const d = Math.round((pts - currentPts) * 10) / 10
+    const cls = d > 0 ? 'text-green-700' : d < 0 ? 'text-red-600' : 'text-gray-500'
+    return <p className={`text-xs ${cls}`}>{d > 0 ? '+' : d < 0 ? '−' : '±'}{fmtPts(Math.abs(d))} vs actuel</p>
+  }
+  const departPtsText = departErr ? DASH : departReady && pointsReady ? fmtPts(activePoints(departActiveIds)) : '…'
+
+  const baseCard = (
+    <div className="bg-white rounded-lg shadow p-4 space-y-3">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-4">
+        <div>
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Alignement de départ</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="date"
+              value={dateInput}
+              min={seasonStart ?? undefined}
+              max={new Date().toISOString().slice(0, 10)}
+              onChange={e => setDateInput(e.target.value)}
+              className="border rounded-lg px-2 py-1.5 text-sm focus:outline-none"
+            />
+            <button
+              onClick={() => dateInput && handlePickDepartDate(dateInput)}
+              disabled={loading || !dateInput || dateInput === departDate}
+              className="text-sm px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40"
+            >
+              Charger
+            </button>
+          </div>
+          <p className="text-xs text-gray-400 mt-1.5">
+            L&apos;alignement de {subjectName} le matin du {fmtDay(departDate)}, avant les matchs.
+            {seasonStart && departDate !== seasonStart && <> Début de la saison : {fmtDay(seasonStart)}.</>}
+          </p>
+        </div>
+        <div>
+          <label htmlFor="sim-from" className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Alignement simulé à partir de</label>
+          <select
+            id="sim-from"
+            value={simFrom}
+            onChange={e => handlePickSimFrom(e.target.value as SimFrom)}
+            disabled={loading}
+            className="border rounded-lg px-2 py-2 sm:py-1.5 text-sm w-full sm:w-auto focus:outline-none"
+          >
+            <option value="depart">L&apos;alignement de départ</option>
+            <option value="current">L&apos;alignement actuel</option>
+            <option value="empty">Un alignement vide</option>
+          </select>
+        </div>
+      </div>
+      {!loading && !loadErr && (
+        <div className="border-t pt-3">
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Points depuis le début de la saison</p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
+            <div className="rounded-lg bg-gray-50 px-3 py-2">
+              <p className="text-xs text-gray-500">Départ (au {fmtDay(departDate)})</p>
+              <p className="text-lg font-bold text-gray-800">{departPtsText}</p>
+              {departReady && pointsReady && !departErr && vsCurrent(activePoints(departActiveIds))}
+            </div>
+            <div className="rounded-lg bg-blue-50 px-3 py-2">
+              <p className="text-xs text-blue-700">Alignement simulé</p>
+              <p className="text-lg font-bold text-blue-900">{simReady && pointsReady ? fmtPts(activePoints(simActiveIds)) : '…'}</p>
+              {simReady && pointsReady && vsCurrent(activePoints(simActiveIds))}
+            </div>
+            <div className="rounded-lg bg-amber-50 px-3 py-2">
+              <p className="text-xs text-amber-800">Alignement actuel</p>
+              <p className="text-lg font-bold text-amber-900">{pointsReady ? fmtPts(currentPts) : '…'}</p>
+            </div>
+          </div>
+          {departErr && <p className="text-xs text-red-600 mt-2">{departErr}</p>}
+          <p className="text-xs text-gray-500 mt-2">
+            Points réels de {subjectName} au classement : <span className="font-semibold text-gray-700">{realPoints === null ? DASH : fmtPts(realPoints)}</span>
+          </p>
+          <p className="text-xs text-gray-400 mt-2">
+            Tous les matchs de la saison de chaque joueur actif, comme s&apos;il avait été actif depuis le premier jour.
+            Les réservistes, les joueurs sur LTIR et la banque de recrues ne comptent pas.
+          </p>
+        </div>
+      )}
+    </div>
+  )
+
+  const shownErr = loadErr ?? (simFrom === 'depart' ? departErr : null)
+  if (shownErr) return <div className="space-y-4">{subjectPicker}{baseCard}<p className="text-red-600 text-sm">{shownErr}</p></div>
+  if (!simReady) return <div className="space-y-4">{subjectPicker}{baseCard}<p className="text-gray-400 text-sm">Chargement...</p></div>
 
   const tabClass = (t: Tab) =>
     `text-sm font-semibold px-3 py-1.5 rounded-lg ${tab === t ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`
@@ -329,6 +523,8 @@ export default function SimulationTool({
       )}
 
       {/* Téléphone : version simplifiée (voir SimMobile.tsx), même état que la version complète. */}
+      {tab === 'moi' && baseCard}
+
       <div className="md:hidden">
         <SimMobile poolCap={poolCap} state={myState} recruePlayers={myRecrue} saisonId={saisonId} forPoolerId={subjectId} />
         {!isOtherSubject && <div className="mt-4">{scenarioCard}</div>}
@@ -353,8 +549,8 @@ export default function SimulationTool({
             {/* Colonne "Alignement actuel" en lecture seule à gauche (David, 2026-09-21) — pour
                 comparer sans se souvenir de l'état de départ derrière les lignes biffées. */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <CurrentRosterColumn roster={myRoster} />
-              <SimPanel title="Alignement simulé" poolCap={poolCap} state={myState} recruePlayers={myRecrue} teams={teams} saisonId={saisonId} forPoolerId={subjectId} />
+              <CurrentRosterColumn roster={myRoster} title={baseLabel} points={pointsById} />
+              <SimPanel title="Alignement simulé" poolCap={poolCap} state={myState} recruePlayers={myRecrue} teams={teams} saisonId={saisonId} forPoolerId={subjectId} points={pointsById} />
             </div>
           </div>
 
@@ -382,13 +578,13 @@ export default function SimulationTool({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <SimPanel
                 title={subjectName} poolCap={poolCap} state={myState} recruePlayers={myRecrue} teams={teams} saisonId={saisonId}
-                forPoolerId={subjectId}
+                forPoolerId={subjectId} points={pointsById}
                 onSend={e => sendEntry(e, myState, otherState, subjectName)}
                 sendLabel={`Envoyer à ${otherName}`}
               />
               <SimPanel
                 title={otherName} poolCap={otherPoolCap} state={otherState} recruePlayers={otherRecrue} teams={teams} saisonId={saisonId}
-                forPoolerId={subjectId}
+                forPoolerId={subjectId} points={pointsById}
                 onSend={e => sendEntry(e, otherState, myState, otherName)}
                 sendLabel={`Envoyer à ${subjectName}`}
               />

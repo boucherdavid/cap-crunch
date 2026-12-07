@@ -32,7 +32,7 @@ function TypeToggle({ value, onChange, allowRecrue }: { value: PlayerType; onCha
 }
 
 export default function SimPanel({
-  title, poolCap, state, recruePlayers, teams, saisonId, onSend, sendLabel, forPoolerId,
+  title, poolCap, state, recruePlayers, teams, saisonId, onSend, sendLabel, forPoolerId, points,
 }: {
   title: string
   poolCap: number
@@ -44,6 +44,8 @@ export default function SimPanel({
   sendLabel?: string
   // Pooler dont c'est l'alignement (admin qui simule pour un autre) — exclu de la recherche.
   forPoolerId?: string
+  // Points de la saison par joueur (tous ses matchs) — David, 2026-12-07.
+  points?: Record<number, { points: number; games: number }>
 }) {
   const [selectedRecrueId, setSelectedRecrueId] = useState('')
   const [query, setQuery] = useState('')
@@ -140,6 +142,11 @@ export default function SimPanel({
                         else state.setFAType(e.playerId, t)
                       }}
                     />
+                    {points && (
+                      <span className="text-xs text-gray-400 w-12 text-right" title="Points cette saison, tous ses matchs">
+                        {points[e.playerId] ? `${new Intl.NumberFormat('fr-CA', { maximumFractionDigits: 1 }).format(points[e.playerId].points)} pts` : ''}
+                      </span>
+                    )}
                     <span>{e.capNumber > 0 ? fmt(e.capNumber) : DASH}</span>
                     {onSend && e.canSend && (
                       <button

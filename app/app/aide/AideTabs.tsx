@@ -410,7 +410,7 @@ const SECTIONS: Section[] = [
     id: 'guide-simulation',
     tab: 'guide',
     title: 'Simulation',
-    keywords: 'simulation bac a sable transaction echange test scenario sauvegarder ir ltir actif reserviste agent libre recrue toute la saison',
+    keywords: 'simulation bac a sable transaction echange test scenario sauvegarder ir ltir actif reserviste agent libre recrue toute la saison points debut de saison comparer date',
     href: '/simulation',
     screenshot: '/guide/simulation.png',
     content: (
@@ -423,6 +423,8 @@ const SECTIONS: Section[] = [
         <ul className="text-sm text-gray-700 space-y-1.5 mb-4">
           <li>• Retire un de tes joueurs, ajoute un agent libre (ou un joueur déjà possédé par un autre pooler, identifié en orange — pratique pour simuler une transaction) ou une recrue de ta banque.</li>
           <li>• Chaque joueur ajouté a un statut à choisir : <strong>Actif / Réserviste / IR</strong>.</li>
+          <li>• <strong>Alignement de départ et alignement simulé</strong> : choisis la date de ton alignement de départ (par défaut, le début de la saison), puis le point de départ de ton alignement simulé : ton alignement de départ, ton alignement actuel ou un alignement vide.</li>
+          <li>• <strong>Points depuis le début de la saison</strong> : chaque joueur affiche ses points de la saison (tous ses matchs, selon le pointage du pool). Trois totaux côte à côte : ton alignement de départ, ton alignement simulé et ton alignement actuel, avec l'écart de chacun par rapport à l'actuel — par exemple, ton alignement du début de saison gardé tel quel, comparé à ton alignement d'aujourd'hui. Tes points réels au classement sont rappelés en dessous. Les réservistes, les joueurs sur IR et la banque de recrues ne comptent pas.</li>
           <li>• Un joueur encore protégé comme recrue (ou un agent libre sous contrat d&apos;entrée) a aussi l&apos;option <strong>Rec.</strong> : il retourne dans ta banque de recrues et sort de ta masse salariale.</li>
           <li>• <strong>Scénarios sauvegardés</strong> : donne un nom à ta simulation pour la retrouver plus tard — plusieurs scénarios peuvent être gardés en parallèle. Tes scénarios sont <strong>privés</strong> : personne d&apos;autre, administrateur compris, ne peut les voir.</li>
         </ul>

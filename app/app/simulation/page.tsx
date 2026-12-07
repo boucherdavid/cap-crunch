@@ -25,7 +25,7 @@ export default async function SimulationPage({
 
   const { data: saison } = await supabase
     .from('pool_seasons')
-    .select('id, season')
+    .select('id, season, saison_start_date')
     .eq('is_active', true)
     .eq('is_playoff', false)
     .single()
@@ -45,6 +45,7 @@ export default async function SimulationPage({
         isAdmin={!!me.is_admin}
         saisonId={saison.id}
         season={saison.season}
+        seasonStart={saison.saison_start_date ?? null}
         preloadPlayerId={preloadPlayerId}
         preloadTrade={preloadTrade}
       />

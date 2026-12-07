@@ -441,6 +441,16 @@ seulement si `SimEntry.bankEligible` : joueur de l'alignement encore protégé (
 calculé dans `loadRosterForSimulationAction`), recrue de la banque, agent libre sous ELC, joueur
 reçu d'un autre pooler s'il était protégé chez lui. Sauvegardé dans les scénarios.
 
+**Points depuis le début de saison dans la Simulation** (David, 2026-12-07, demande d'un pooler) :
+Alignement de départ (date, référence fixe toujours affichée) et point de départ du simulé choisis séparément (David, 2026-12-07) — simulé à partir du départ, de l'actuel ou vide ; alignement à une date (matin 8 h ET, `loadRosterAtDateAction` —
+lignes `pooler_rosters` en vigueur + `statusAtFromEvents()`, même logique que le classement ; défaut
+`saison_start_date`) ou vide ; gardé dans les scénarios (`ScenarioData.base`). Chaque joueur affiche ses
+points de la saison, tous ses matchs (`seasonPointsByPlayer()`, `lib/standings.ts`, lecture bornée
+`player_id`/`season`/`game_type`, seulement les joueurs pas encore lus) ; trois totaux des actifs : départ (à une date),
+simulé et alignement actuel (toujours chargé, référence fixe), écart de chacun avec l'actuel (David, 2026-12-07) ;
+points réels (`getStandings()`) rappelés dessous. Réservistes, LTIR et banque ne comptent pas. Limite : un
+mouvement de pré-saison jamais journalisé fausse l'alignement reconstruit, comme dans le classement.
+
 **Faits saillants de l'accueil** (David, 2026-10-13) : bandeau sous le logo (`HighlightsBanner`,
 `app/page.tsx`) — échanges, signatures (agent libre et remplaçant LTIR) et ballotage des 7 derniers
 jours, 4 au maximum ; mêmes icônes de couleur dans « Activité du pool ». Type de chaque ligne
