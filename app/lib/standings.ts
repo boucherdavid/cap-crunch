@@ -81,6 +81,52 @@ function toNhlSeasonInt(season: string): number {
   return startYear * 10000 + (startYear + 1)
 }
 
+function scoringFrom(rows: { stat_key: string; points: number }[] | null): ScoringPts {
+  const scoring: Record<string, number> = {}
+  for (const r of rows ?? []) scoring[r.stat_key] = Number(r.points)
+  return {
+    goal:           scoring.goal           ?? 1,
+    assist:         scoring.assist         ?? 1,
+    goalie_win:     scoring.goalie_win     ?? 2,
+    goalie_otl:     scoring.goalie_otl     ?? 1,
+    goalie_shutout: scoring.goalie_shutout ?? 2,
+  }
+}
+
+/**
+ * Points de saison régulière de ces joueurs, tous leurs matchs confondus, selon le pointage du
+ * pool — comme s'ils avaient été actifs toute la saison (Simulation, David, 2026-12-07). Lecture
+ * bornée par l'index (player_id, season, game_type).
+ */
+export async function seasonPointsByPlayer(
+  seasonId: string | number, playerIds: number[],
+): Promise<Map<number, { points: number; games: number }>> {
+  const result = new Map<number, { points: number; games: number }>()
+  if (playerIds.length === 0) return result
+  const admin = createAdminClient()
+  const [scoringRes, seasonRes] = await Promise.all([
+    admin.from('scoring_config').select('stat_key, points').in('scope', ['regular', 'both']),
+    admin.from('pool_seasons').select('season').eq('id', seasonId).single(),
+  ])
+  const pts = scoringFrom(must<{ stat_key: string; points: number }[]>(scoringRes, 'scoring_config'))
+  const season = must<{ season: string }>(seasonRes, 'pool_seasons')?.season
+  if (!season) return result
+  const logs = await fetchAllPages<GameLogRow & { id: number }>(() => admin
+    .from('player_game_logs')
+    .select('id, player_id, game_start_time, goals, assists, goalie_wins, goalie_otl, goalie_shutouts')
+    .in('player_id', playerIds)
+    .eq('season', toNhlSeasonInt(season))
+    .eq('game_type', 2), 'player_game_logs')
+  for (const id of playerIds) result.set(id, { points: 0, games: 0 })
+  for (const gl of logs) {
+    const r = result.get(gl.player_id)
+    if (!r) continue
+    r.points += calcPoints(gl, pts)
+    r.games++
+  }
+  return result
+}
+
 type GameLogRow = {
   player_id: number
   game_start_time: string
@@ -172,15 +218,7 @@ export async function buildStandings(supabase: any, seasonId: string | number, r
   const scoringRows = must<{ stat_key: string; points: number }[]>(scoringRes, 'scoring_config')
   const seasonRow = must<{ season: string }>(seasonRes, 'pool_seasons')
 
-  const scoring: Record<string, number> = {}
-  for (const r of scoringRows ?? []) scoring[r.stat_key] = Number(r.points)
-  const pts: ScoringPts = {
-    goal:           scoring.goal           ?? 1,
-    assist:         scoring.assist         ?? 1,
-    goalie_win:     scoring.goalie_win     ?? 2,
-    goalie_otl:     scoring.goalie_otl     ?? 1,
-    goalie_shutout: scoring.goalie_shutout ?? 2,
-  }
+  const pts = scoringFrom(scoringRows)
 
   const nhlSeason = seasonRow?.season ? toNhlSeasonInt(seasonRow.season) : null
   if (!nhlSeason) return []

@@ -19,6 +19,15 @@ qu'un second inventaire dérive silencieusement de la réalité comme celui qui 
 jusqu'au 2026-07-17 (encore `/admin/joueurs`, `/admin/poolers`, `/admin/rosters` comme pages
 admin courantes, alors que ces routes avaient été consolidées en pages hub à onglets).
 
+### 2026-12-07
+
+**[Feat] — Simulation : points depuis le début de la saison** (`app/app/simulation/*`, `app/lib/standings.ts`, `aide/AideTabs.tsx`) :
+- Demande d'un pooler : comparer son alignement du début de saison à son alignement actuel. Choix de David : réservistes/LTIR/banque ne comptent pas ; points depuis le début de la saison seulement ; scénario sauvegardé recalculé à l'ouverture.
+- « Point de départ » : actuel, à une date (défaut : début de saison) ou vide. Alignement à une date reconstruit comme le classement (`pooler_rosters` + `roster_change_log`, `statusAtFromEvents`). Points par joueur (`seasonPointsByPlayer`, scoring partagé avec `buildStandings` via `scoringFrom`), total simulé vs départ vs réel.
+- Les scénarios gardent leur point de départ et, désormais, les statuts choisis pour les joueurs déjà dans l'alignement (`currentTypeOverrides` était toujours sauvegardé vide).
+- Vérifié sur la prod (lecture seule) : alignements du 29 septembre en 12/6/2 pour 7 poolers ; David à 11 attaquants (mouvement de pré-saison non journalisé — même vue que le classement).
+- Commit : `<hash>`
+
 ### 2026-12-04
 
 **[Fix] — Ballotage bloqué complété par l'admin : réclamation fermée** (`app/lib/waiverClaims.ts`, `app/app/admin/transactions/actions.ts`) :

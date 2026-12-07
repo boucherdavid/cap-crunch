@@ -174,7 +174,7 @@ export function useSimState(roster: SimRosterEntry[], recruePlayers: RecrueOptio
 
   return {
     entries, counts, capUsed, touched,
-    removed, added, addedRecrues,
+    removed, added, addedRecrues, currentTypeOverrides,
     toggleRemove, setCurrentType, addFA, removeAdded, setFAType, addRecrue, removeRecrue, setRecrueType, reset, restore,
   }
 }

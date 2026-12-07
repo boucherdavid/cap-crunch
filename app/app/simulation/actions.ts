@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import { getEffectiveCap } from '@/lib/capUtils'
 import { isRookieProtected } from '@/lib/rookieProtection'
+import { getStandings, seasonPointsByPlayer, statusAtFromEvents, type RosterEvent } from '@/lib/standings'
 
 function posBucket(position: string | null): 'forward' | 'defense' | 'goalie' {
   const pos = (position ?? '').toUpperCase()
@@ -199,24 +200,102 @@ export async function loadRosterForSimulationAction(saisonId: number, poolerId: 
     .in('player_type', ['actif', 'reserviste', 'ltir'])
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const roster: SimRosterEntry[] = ((rows ?? []) as any[]).map(r => {
-    const contracts = r.players?.player_contracts ?? []
-    const { cap, isEstimated } = getEffectiveCap(contracts, saison.season, unsignedMultiplier)
-    return {
-      roster_id: r.id,
-      player_id: r.player_id,
-      player_type: r.player_type,
-      playerName: `${r.players?.last_name}, ${r.players?.first_name}`,
-      firstName: r.players?.first_name ?? '',
-      lastName: r.players?.last_name ?? '',
-      position: r.players?.position ?? null,
-      cap_number: cap,
-      isEstimatedCap: isEstimated,
-      bankEligible: isRookieProtected(r.rookie_type ?? null, r.pool_draft_year ?? null, contracts, saison.season),
-    }
-  })
+  const roster = ((rows ?? []) as any[]).map(r => toSimRosterEntry(r, r.player_type, saison.season, unsignedMultiplier))
 
   return { roster, poolCap: saison.pool_cap, season: saison.season }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toSimRosterEntry(r: any, playerType: string, season: string, unsignedMultiplier: number): SimRosterEntry {
+  const contracts = r.players?.player_contracts ?? []
+  const { cap, isEstimated } = getEffectiveCap(contracts, season, unsignedMultiplier)
+  return {
+    roster_id: r.id,
+    player_id: r.player_id,
+    player_type: playerType,
+    playerName: `${r.players?.last_name}, ${r.players?.first_name}`,
+    firstName: r.players?.first_name ?? '',
+    lastName: r.players?.last_name ?? '',
+    position: r.players?.position ?? null,
+    cap_number: cap,
+    isEstimatedCap: isEstimated,
+    bankEligible: isRookieProtected(r.rookie_type ?? null, r.pool_draft_year ?? null, contracts, season),
+  }
+}
+
+/**
+ * Alignement d'un pooler tel qu'il était le matin d'une date (8 h, heure de l'Est — même
+ * convention qu'une date forcée) : lignes pooler_rosters en vigueur à ce moment, statut d'après
+ * roster_change_log, comme le classement (David, 2026-12-07). Salaires de la saison actuelle.
+ * Recrues en banque exclues, comme dans loadRosterForSimulationAction.
+ */
+export async function loadRosterAtDateAction(saisonId: number, poolerId: string, date: string): Promise<{
+  error?: string
+  roster?: SimRosterEntry[]
+}> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: 'Non authentifié.' }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'Date invalide.' }
+  const at = Date.parse(`${date}T12:00:00Z`)
+
+  const [{ data: saison }, { data: settings }, { data: rows }, { data: events }] = await Promise.all([
+    supabase.from('pool_seasons').select('season').eq('id', saisonId).single(),
+    supabase.from('app_settings').select('unsigned_player_cap_multiplier').eq('id', 1).maybeSingle(),
+    supabase
+      .from('pooler_rosters')
+      .select('id, player_id, player_type, rookie_type, pool_draft_year, added_at, removed_at, players (first_name, last_name, position, player_contracts (season, cap_number, contract_status, is_elc))')
+      .eq('pooler_id', poolerId)
+      .eq('pool_season_id', saisonId)
+      .not('added_at', 'is', null)
+      .lte('added_at', new Date(at).toISOString()),
+    supabase
+      .from('roster_change_log')
+      .select('player_id, changed_at, new_type, old_type')
+      .eq('pooler_id', poolerId)
+      .eq('pool_season_id', saisonId)
+      .not('new_type', 'is', null),
+  ])
+  if (!saison) return { error: 'Saison introuvable.' }
+  const unsignedMultiplier = settings?.unsigned_player_cap_multiplier ?? 1.20
+
+  const eventsByPlayer = new Map<number, RosterEvent[]>()
+  for (const e of (events ?? []) as { player_id: number; changed_at: string; new_type: string; old_type: string | null }[]) {
+    if (!eventsByPlayer.has(e.player_id)) eventsByPlayer.set(e.player_id, [])
+    eventsByPlayer.get(e.player_id)!.push({ changedAt: Date.parse(e.changed_at), newType: e.new_type, oldType: e.old_type })
+  }
+  for (const list of eventsByPlayer.values()) list.sort((a, b) => a.changedAt - b.changedAt)
+
+  const byPlayer = new Map<number, SimRosterEntry>()
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  for (const r of (rows ?? []) as any[]) {
+    if (r.removed_at && Date.parse(r.removed_at) <= at) continue
+    const type = statusAtFromEvents(eventsByPlayer.get(r.player_id), at, r.player_type)
+    if (type !== 'actif' && type !== 'reserviste' && type !== 'ltir') continue
+    byPlayer.set(r.player_id, toSimRosterEntry(r, type, saison.season, unsignedMultiplier))
+  }
+  return { roster: [...byPlayer.values()] }
+}
+
+/** Points de saison de ces joueurs (tous leurs matchs, pointage du pool) — Simulation. */
+export async function loadSeasonPointsAction(saisonId: number, playerIds: number[]): Promise<{
+  points: Record<number, { points: number; games: number }>
+}> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { points: {} }
+  const ids = [...new Set(playerIds.filter(id => Number.isInteger(id) && id > 0))].slice(0, 120)
+  const map = await seasonPointsByPlayer(saisonId, ids)
+  return { points: Object.fromEntries(map) }
+}
+
+/** Points réellement obtenus par ce pooler cette saison (classement en cache). */
+export async function loadRealPointsAction(saisonId: number, poolerId: string): Promise<{ points: number | null }> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { points: null }
+  const standings = await getStandings(saisonId)
+  return { points: standings.find(s => s.poolerId === poolerId)?.totalPoints ?? null }
 }
 
 // Poolers autres que l'utilisateur courant — pour le sélecteur de l'onglet Transaction
@@ -280,7 +359,11 @@ export type ScenarioData = {
   // 2026-09-14 suite) — absent des anciens scénarios sauvegardés avant cet ajout, `?? []`
   // requis chez l'appelant.
   currentTypeOverrides: { playerId: number; playerType: 'actif' | 'reserviste' | 'ltir' | 'recrue' }[]
+  // Point de départ de la simulation (David, 2026-12-07) — absent des anciens scénarios : actuel.
+  base?: SimBase
 }
+
+export type SimBase = { kind: 'current' } | { kind: 'date'; date: string } | { kind: 'empty' }
 
 export async function listScenariosAction(saisonId: number): Promise<{ scenarios: { id: number; name: string; updated_at: string }[] }> {
   const supabase = await createClient()
