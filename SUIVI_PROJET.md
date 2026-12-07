@@ -23,9 +23,12 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 
 **[Feat] — Simulation : départ et simulé indépendants** (`app/app/simulation/SimulationTool.tsx`, `actions.ts`, `aide/AideTabs.tsx`) :
 - Demande de David : l'alignement de départ (date, référence fixe, toujours affiché) et le point de départ du simulé (départ, actuel ou vide) se choisissent séparément. Changer la date ne remet le simulé à zéro que s'il part du départ. Scénarios : `departDate` gardé en plus de `base`. Une lecture de plus à l'ouverture (alignement à la date du départ, bornée).
+- Validé par David et promu en prod avec les deux entrées ci-dessous (merge `main` : `f452dae`, puis intégration du backup automatique `47d9a8c` poussé entretemps).
+- Commit : `3f916b4`
 
 **[Feat] — Simulation : alignement actuel comme référence fixe** (`app/app/simulation/SimulationTool.tsx`, `aide/AideTabs.tsx`) :
 - Demande de David : comparer départ et simulé à l'alignement actuel. L'alignement actuel est toujours gardé (déjà chargé, jeté avant quand le départ était une date) ; trois cartes Départ (si date) / Simulé / Actuel, écart de chacun avec l'actuel ; points réels rappelés en une ligne dessous. Liste des joueurs qui font l'écart écartée par David. Aucune nouvelle lecture.
+- Commit : `e7c35d3`
 
 **[Feat] — Simulation : points depuis le début de la saison** (`app/app/simulation/*`, `app/lib/standings.ts`, `aide/AideTabs.tsx`) :
 - Demande d'un pooler : comparer son alignement du début de saison à son alignement actuel. Choix de David : réservistes/LTIR/banque ne comptent pas ; points depuis le début de la saison seulement ; scénario sauvegardé recalculé à l'ouverture.
