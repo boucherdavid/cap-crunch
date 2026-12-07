@@ -21,6 +21,9 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 
 ### 2026-12-07
 
+**[Feat] — Simulation : alignement actuel comme référence fixe** (`app/app/simulation/SimulationTool.tsx`, `aide/AideTabs.tsx`) :
+- Demande de David : comparer départ et simulé à l'alignement actuel. L'alignement actuel est toujours gardé (déjà chargé, jeté avant quand le départ était une date) ; trois cartes Départ (si date) / Simulé / Actuel, écart de chacun avec l'actuel ; points réels rappelés en une ligne dessous. Liste des joueurs qui font l'écart écartée par David. Aucune nouvelle lecture.
+
 **[Feat] — Simulation : points depuis le début de la saison** (`app/app/simulation/*`, `app/lib/standings.ts`, `aide/AideTabs.tsx`) :
 - Demande d'un pooler : comparer son alignement du début de saison à son alignement actuel. Choix de David : réservistes/LTIR/banque ne comptent pas ; points depuis le début de la saison seulement ; scénario sauvegardé recalculé à l'ouverture.
 - « Point de départ » : actuel, à une date (défaut : début de saison) ou vide. Alignement à une date reconstruit comme le classement (`pooler_rosters` + `roster_change_log`, `statusAtFromEvents`). Points par joueur (`seasonPointsByPlayer`, scoring partagé avec `buildStandings` via `scoringFrom`), total simulé vs départ vs réel.

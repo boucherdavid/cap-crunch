@@ -92,6 +92,8 @@ export default function SimulationTool({
   const [loading, setLoading] = useState(true)
   const [loadErr, setLoadErr] = useState<string | null>(null)
   const [myRoster, setMyRoster] = useState<SimRosterEntry[]>([])
+  // Alignement actuel, gardé comme référence fixe peu importe le point de départ (David, 2026-12-07).
+  const [currentRoster, setCurrentRoster] = useState<SimRosterEntry[]>([])
   const [myRecrue, setMyRecrue] = useState<RecrueOption[]>([])
   const [poolCap, setPoolCap] = useState(0)
   const [teams, setTeams] = useState<{ code: string; name: string }[]>([])
@@ -124,6 +126,7 @@ export default function SimulationTool({
         setLoadErr(dateRes.error ?? "Impossible de charger l'alignement à cette date.")
       } else {
         setMyRoster(base.kind === 'empty' ? [] : dateRes?.roster ?? rosterRes.roster)
+        setCurrentRoster(rosterRes.roster)
         setPoolCap(rosterRes.poolCap ?? 0)
       }
       setMyRecrue(recrueRes.players)
@@ -275,6 +278,7 @@ export default function SimulationTool({
   const [pointsById, setPointsById] = useState<PointsById>({})
   const neededIds = [...new Set([
     ...myRoster.map(e => e.player_id),
+    ...currentRoster.map(e => e.player_id),
     ...myState.entries.map(e => e.playerId),
     ...otherState.entries.map(e => e.playerId),
   ])].sort((a, b) => a - b)
@@ -338,8 +342,16 @@ export default function SimulationTool({
   const activePoints = (ids: number[]) => ids.reduce((sum, id) => sum + (pointsById[id]?.points ?? 0), 0)
   const baseActiveIds = myRoster.filter(e => e.player_type === 'actif').map(e => e.player_id)
   const simActiveIds = myState.entries.filter(e => !e.removedFlag && e.playerType === 'actif').map(e => e.playerId)
-  const pointsReady = !missingKey
   const baseLabel = base.kind === 'current' ? 'Alignement actuel' : base.kind === 'date' ? `Alignement au ${fmtDay(base.date)}` : 'Alignement vide'
+  const currentActiveIds =currentRoster.filter(e => e.player_type === 'actif').map(e => e.player_id)
+  const pointsReady = !missingKey
+  const currentPts = activePoints(currentActiveIds)
+  // Écart avec l'alignement actuel, affiché sous les totaux Départ et Simulé.
+  const vsCurrent = (pts: number) => {
+    const d = Math.round((pts - currentPts) * 10) / 10
+    const cls = d > 0 ? 'text-green-700' : d < 0 ? 'text-red-600' : 'text-gray-500'
+    return <p className={`text-xs ${cls}`}>{d > 0 ? '+' : d < 0 ? '−' : '±'}{fmtPts(Math.abs(d))} vs actuel</p>
+  }
 
   const baseCard = (
     <div className="bg-white rounded-lg shadow p-4 space-y-3">
@@ -390,21 +402,26 @@ export default function SimulationTool({
         <div className="border-t pt-3">
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Points depuis le début de la saison</p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
+            {base.kind === 'date' && (
+              <div className="rounded-lg bg-gray-50 px-3 py-2">
+                <p className="text-xs text-gray-500">Départ (au {fmtDay(base.date)})</p>
+                <p className="text-lg font-bold text-gray-800">{pointsReady ? fmtPts(activePoints(baseActiveIds)) : '…'}</p>
+                {pointsReady && vsCurrent(activePoints(baseActiveIds))}
+              </div>
+            )}
             <div className="rounded-lg bg-blue-50 px-3 py-2">
               <p className="text-xs text-blue-700">Alignement simulé</p>
               <p className="text-lg font-bold text-blue-900">{pointsReady ? fmtPts(activePoints(simActiveIds)) : '…'}</p>
+              {pointsReady && vsCurrent(activePoints(simActiveIds))}
             </div>
-            {base.kind !== 'empty' && (
-              <div className="rounded-lg bg-gray-50 px-3 py-2">
-                <p className="text-xs text-gray-500">{baseLabel}</p>
-                <p className="text-lg font-bold text-gray-800">{pointsReady ? fmtPts(activePoints(baseActiveIds)) : '…'}</p>
-              </div>
-            )}
-            <div className="rounded-lg bg-gray-50 px-3 py-2">
-              <p className="text-xs text-gray-500">Points réels de {subjectName}</p>
-              <p className="text-lg font-bold text-gray-800">{realPoints === null ? DASH : fmtPts(realPoints)}</p>
+            <div className="rounded-lg bg-amber-50 px-3 py-2">
+              <p className="text-xs text-amber-800">Alignement actuel</p>
+              <p className="text-lg font-bold text-amber-900">{pointsReady ? fmtPts(currentPts) : '…'}</p>
             </div>
           </div>
+          <p className="text-xs text-gray-500 mt-2">
+            Points réels de {subjectName} au classement : <span className="font-semibold text-gray-700">{realPoints === null ? DASH : fmtPts(realPoints)}</span>
+          </p>
           <p className="text-xs text-gray-400 mt-2">
             Tous les matchs de la saison de chaque joueur actif, comme s&apos;il avait été actif depuis le premier jour.
             Les réservistes, les joueurs sur LTIR et la banque de recrues ne comptent pas.

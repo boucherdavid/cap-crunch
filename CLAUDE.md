@@ -446,8 +446,9 @@ reçu d'un autre pooler s'il était protégé chez lui. Sauvegardé dans les sc�
 lignes `pooler_rosters` en vigueur + `statusAtFromEvents()`, même logique que le classement ; défaut
 `saison_start_date`) ou vide ; gardé dans les scénarios (`ScenarioData.base`). Chaque joueur affiche ses
 points de la saison, tous ses matchs (`seasonPointsByPlayer()`, `lib/standings.ts`, lecture bornée
-`player_id`/`season`/`game_type`, seulement les joueurs pas encore lus) ; total des actifs simulés vs point
-de départ vs points réels (`getStandings()`). Réservistes, LTIR et banque ne comptent pas. Limite : un
+`player_id`/`season`/`game_type`, seulement les joueurs pas encore lus) ; trois totaux des actifs : départ (à une date),
+simulé et alignement actuel (toujours chargé, référence fixe), écart de chacun avec l'actuel (David, 2026-12-07) ;
+points réels (`getStandings()`) rappelés dessous. Réservistes, LTIR et banque ne comptent pas. Limite : un
 mouvement de pré-saison jamais journalisé fausse l'alignement reconstruit, comme dans le classement.
 
 **Faits saillants de l'accueil** (David, 2026-10-13) : bandeau sous le logo (`HighlightsBanner`,
