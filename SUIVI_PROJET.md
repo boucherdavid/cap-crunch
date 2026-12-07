@@ -26,7 +26,7 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - « Point de départ » : actuel, à une date (défaut : début de saison) ou vide. Alignement à une date reconstruit comme le classement (`pooler_rosters` + `roster_change_log`, `statusAtFromEvents`). Points par joueur (`seasonPointsByPlayer`, scoring partagé avec `buildStandings` via `scoringFrom`), total simulé vs départ vs réel.
 - Les scénarios gardent leur point de départ et, désormais, les statuts choisis pour les joueurs déjà dans l'alignement (`currentTypeOverrides` était toujours sauvegardé vide).
 - Vérifié sur la prod (lecture seule) : alignements du 29 septembre en 12/6/2 pour 7 poolers ; David à 11 attaquants (mouvement de pré-saison non journalisé — même vue que le classement).
-- Commit : `<hash>`
+- Commit : `c7f63c3`
 
 ### 2026-12-04
 
