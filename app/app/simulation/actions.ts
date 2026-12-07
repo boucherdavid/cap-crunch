@@ -361,6 +361,8 @@ export type ScenarioData = {
   currentTypeOverrides: { playerId: number; playerType: 'actif' | 'reserviste' | 'ltir' | 'recrue' }[]
   // Point de départ de la simulation (David, 2026-12-07) — absent des anciens scénarios : actuel.
   base?: SimBase
+  /** Date de l'alignement de départ (référence), gardée même si le simulé part de l'actuel. */
+  departDate?: string
 }
 
 export type SimBase = { kind: 'current' } | { kind: 'date'; date: string } | { kind: 'empty' }

@@ -442,7 +442,7 @@ calculé dans `loadRosterForSimulationAction`), recrue de la banque, agent libre
 reçu d'un autre pooler s'il était protégé chez lui. Sauvegardé dans les scénarios.
 
 **Points depuis le début de saison dans la Simulation** (David, 2026-12-07, demande d'un pooler) :
-« Point de départ » = alignement actuel, alignement à une date (matin 8 h ET, `loadRosterAtDateAction` —
+Alignement de départ (date, référence fixe toujours affichée) et point de départ du simulé choisis séparément (David, 2026-12-07) — simulé à partir du départ, de l'actuel ou vide ; alignement à une date (matin 8 h ET, `loadRosterAtDateAction` —
 lignes `pooler_rosters` en vigueur + `statusAtFromEvents()`, même logique que le classement ; défaut
 `saison_start_date`) ou vide ; gardé dans les scénarios (`ScenarioData.base`). Chaque joueur affiche ses
 points de la saison, tous ses matchs (`seasonPointsByPlayer()`, `lib/standings.ts`, lecture bornée

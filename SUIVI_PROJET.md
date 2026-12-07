@@ -21,6 +21,9 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 
 ### 2026-12-07
 
+**[Feat] — Simulation : départ et simulé indépendants** (`app/app/simulation/SimulationTool.tsx`, `actions.ts`, `aide/AideTabs.tsx`) :
+- Demande de David : l'alignement de départ (date, référence fixe, toujours affiché) et le point de départ du simulé (départ, actuel ou vide) se choisissent séparément. Changer la date ne remet le simulé à zéro que s'il part du départ. Scénarios : `departDate` gardé en plus de `base`. Une lecture de plus à l'ouverture (alignement à la date du départ, bornée).
+
 **[Feat] — Simulation : alignement actuel comme référence fixe** (`app/app/simulation/SimulationTool.tsx`, `aide/AideTabs.tsx`) :
 - Demande de David : comparer départ et simulé à l'alignement actuel. L'alignement actuel est toujours gardé (déjà chargé, jeté avant quand le départ était une date) ; trois cartes Départ (si date) / Simulé / Actuel, écart de chacun avec l'actuel ; points réels rappelés en une ligne dessous. Liste des joueurs qui font l'écart écartée par David. Aucune nouvelle lecture.
 
