@@ -35,6 +35,7 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Refactorisation : le corps de `submitBatchAction` déplacé tel quel dans `runRosterBatch` (`lib/rosterBatch.ts`, sans `'use server'`), avec `actor`, `asOf` (délais) et `defer` (tâches après la réponse) ; `submitBatchAction` = authentification + appel + annulation des lots en conflit. Durcissement au passage : `forcedDate`/`forcedAt` ignorés pour un non-admin.
 - Exécution : cron Vercel quotidien 5 h 10 UTC (prod) + rattrapage accueil/Gestion d'effectifs (cache 10 min).
 - Migration `scheduled_roster_moves.sql` roulée par David en staging et en prod (2026-12-11). Vérifié contre staging (lecture seule) : échange réserviste ↔ actif accepté, actif retiré seul refusé (11/12), joueur déjà actif refusé.
+- Commit : `a52e792` — promu en prod le 2026-12-11 après validation de David.
 - Au passage : « Pas assez d'attaquants » (était « Pas assez de attaquants », `rosterLimits.ts`).
 
 **[Feat] — Prochains matchs : cases des jours de match** (`app/components/UpcomingGamesAnalysis.tsx`, `app/app/aide/AideTabs.tsx`) :
