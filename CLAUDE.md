@@ -1826,7 +1826,8 @@ Pas pour les échanges entre poolers.
 
 **Changements programmés** (`lib/scheduledMoves.ts`, table `scheduled_roster_moves` — David, 2026-12-11) :
 dans Gestion d'effectifs, « Quand ? Maintenant / Programmer pour le … » : un panier de changements
-actif ↔ réserviste **seulement**, pour une date de demain à `app_settings.scheduled_moves_max_days`
+de statut **seulement** (actif, réserviste, banque de recrues — recrues ajoutées le même jour : retour en
+banque si encore protégée, sortie si contrat LNH), pour une date de demain à `app_settings.scheduled_moves_max_days`
 (7 par défaut, Configuration → Général), un lot en attente par pooler et par date. Validé en
 programmant (alignement actuel + lots en attente plus tôt + ce lot : 12/6/2, plafond, délai de
 réactivation jugé **à la date**, sans les exceptions blessé/poste vacant/ballotage), puis de nouveau

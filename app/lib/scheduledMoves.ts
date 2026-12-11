@@ -9,6 +9,7 @@ import { unstable_cache } from 'next/cache'
 import { runRosterBatch } from '@/lib/rosterBatch'
 import { getEffectiveCap } from '@/lib/capUtils'
 import { validateRosterLimits } from '@/lib/rosterLimits'
+import { isRookieProtected, hasSignedContract, NO_CONTRACT_ERROR, type RookieTag } from '@/lib/rookieProtection'
 import { REACTIVATION_DELAY_FILTER, isReactivationLocked, reactivationUnlockDay } from '@/lib/reactivationDelay'
 import { sendPushToUser, sendPushToAdmins } from '@/lib/push'
 import { sendEmailToIds, escapeHtml } from '@/lib/email'
@@ -17,11 +18,15 @@ import type { BatchActionInput } from '@/app/gestion-effectifs/actions'
 
 type Db = ReturnType<typeof createAdminClient>
 
+// Statuts programmables : actif, réserviste et banque de recrues (recrue encore protégée —
+// David, 2026-12-11, ajout des recrues le même jour).
+export type ScheduledType = 'actif' | 'reserviste' | 'recrue'
+
 export type ScheduledItem = {
   entryId: number
   playerId: number
-  oldType: 'actif' | 'reserviste'
-  newType: 'actif' | 'reserviste'
+  oldType: ScheduledType
+  newType: ScheduledType
 }
 
 export type ScheduledMoveView = {
@@ -38,7 +43,8 @@ export type ScheduledMoveView = {
 
 export const DEFAULT_SCHEDULED_MOVES_MAX_DAYS = 7
 const MOUVEMENTS_PATH = '/gestion-effectifs'
-const STATUS_LABEL: Record<string, string> = { actif: 'actif', reserviste: 'réserviste' }
+const STATUS_LABEL: Record<string, string> = { actif: 'actif', reserviste: 'réserviste', recrue: 'en banque de recrues' }
+const SCHEDULABLE = new Set<string>(['actif', 'reserviste', 'recrue'])
 
 export function todayET(): string {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' })
@@ -64,14 +70,14 @@ export async function fetchScheduledMovesMaxDays(db: Db = createAdminClient()): 
   return Number.isInteger(n) && n >= 1 ? n : DEFAULT_SCHEDULED_MOVES_MAX_DAYS
 }
 
-/** Changements actif ↔ réserviste seulement ; une entrée par joueur. */
-export function itemsFromActions(actions: BatchActionInput[]): { entryId: number; newType: 'actif' | 'reserviste' }[] | null {
-  const out: { entryId: number; newType: 'actif' | 'reserviste' }[] = []
+/** Changements de statut actif / réserviste / banque de recrues seulement ; une entrée par joueur. */
+export function itemsFromActions(actions: BatchActionInput[]): { entryId: number; newType: ScheduledType }[] | null {
+  const out: { entryId: number; newType: ScheduledType }[] = []
   for (const a of actions) {
     if (a.type !== 'change_status') return null
     for (const [id, t] of [[a.entry1Id, a.newType1], [a.entry2Id, a.newType2]] as const) {
       if (!id && !t) continue
-      if (!id || (t !== 'actif' && t !== 'reserviste')) return null
+      if (!id || !t || !SCHEDULABLE.has(t)) return null
       if (out.some(o => o.entryId === id)) return null
       out.push({ entryId: id, newType: t })
     }
@@ -80,14 +86,14 @@ export function itemsFromActions(actions: BatchActionInput[]): { entryId: number
 }
 
 type RosterRow = {
-  id: number; player_id: number; player_type: string
-  players: { first_name: string; last_name: string; position: string | null; player_contracts: { season: string; cap_number: number | null; contract_status: string | null }[] | null } | null
+  id: number; player_id: number; player_type: string; rookie_type: RookieTag; pool_draft_year: number | null
+  players: { first_name: string; last_name: string; position: string | null; player_contracts: { season: string; cap_number: number | null; contract_status: string | null; is_elc: boolean | null }[] | null } | null
 }
 
 async function loadRoster(db: Db, poolerId: string, saisonId: number): Promise<RosterRow[]> {
   const { data } = await db
     .from('pooler_rosters')
-    .select('id, player_id, player_type, players (first_name, last_name, position, player_contracts (season, cap_number, contract_status))')
+    .select('id, player_id, player_type, rookie_type, pool_draft_year, players (first_name, last_name, position, player_contracts (season, cap_number, contract_status, is_elc))')
     .eq('pooler_id', poolerId)
     .eq('pool_season_id', saisonId)
     .eq('is_active', true)
@@ -125,7 +131,7 @@ async function lastDeactivations(db: Db, poolerId: string, saisonId: number, pla
  */
 export async function validateSchedule(args: {
   db: Db; poolerId: string; saisonId: number; effectiveDate: string
-  wanted: { entryId: number; newType: 'actif' | 'reserviste' }[]
+  wanted: { entryId: number; newType: ScheduledType }[]
   isAdmin: boolean
 }): Promise<{ error?: string; items?: ScheduledItem[] }> {
   const { db, poolerId, saisonId, effectiveDate, wanted, isAdmin } = args
@@ -147,7 +153,7 @@ export async function validateSchedule(args: {
     for (const it of lot.items) {
       if (!projected.has(it.entryId)) continue
       projected.set(it.entryId, it.newType)
-      if (it.newType === 'reserviste') scheduledDeact.set(it.playerId, `${lot.effective_date}T12:00:00Z`)
+      if (it.newType !== 'actif') scheduledDeact.set(it.playerId, `${lot.effective_date}T12:00:00Z`)
     }
   }
 
@@ -156,11 +162,19 @@ export async function validateSchedule(args: {
     const r = byId.get(w.entryId)
     if (!r) return { error: 'Un des joueurs n\'est plus dans cet alignement.' }
     const current = projected.get(w.entryId)
-    if (current !== 'actif' && current !== 'reserviste') {
-      return { error: `${nameOf(r)} n'est ni actif ni réserviste à cette date : seuls les changements actif ↔ réserviste peuvent être programmés.` }
+    if (!current || !SCHEDULABLE.has(current)) {
+      return { error: `${nameOf(r)} n'est ni actif, ni réserviste, ni en banque de recrues à cette date : son statut ne peut pas être programmé.` }
     }
     if (current === w.newType) return { error: `${nameOf(r)} sera déjà ${STATUS_LABEL[current]} à cette date.` }
-    items.push({ entryId: r.id, playerId: r.player_id, oldType: current, newType: w.newType })
+    // Retour en banque : seulement une recrue encore protégée (même règle que Gestion d'effectifs).
+    if (w.newType === 'recrue' && !isRookieProtected(r.rookie_type, r.pool_draft_year, r.players?.player_contracts, saison.season)) {
+      return { error: `${nameOf(r)} n'est plus protégé : il ne peut plus retourner dans la banque de recrues.` }
+    }
+    // Sortie de la banque : un contrat LNH pour la saison est requis.
+    if (current === 'recrue' && !hasSignedContract(r.players?.player_contracts, saison.season)) {
+      return { error: NO_CONTRACT_ERROR(nameOf(r), saison.season) }
+    }
+    items.push({ entryId: r.id, playerId: r.player_id, oldType: current as ScheduledType, newType: w.newType })
   }
 
   if (!isAdmin) {
@@ -332,8 +346,8 @@ async function applyScheduledMove(db: Db, lot: DueLot): Promise<void> {
   if (check.error) return fail(check.error.replace(/\.$/, ''))
 
   const deferred: Promise<unknown>[] = []
-  // Désactivations d'abord, puis activations : même ordre qu'un panier habituel.
-  const ordered = [...lot.items].sort((a, b) => (a.newType === 'reserviste' ? 0 : 1) - (b.newType === 'reserviste' ? 0 : 1))
+  // Sorties des actifs d'abord, puis entrées : même ordre qu'un panier habituel.
+  const ordered = [...lot.items].sort((a, b) => (a.newType === 'actif' ? 1 : 0) - (b.newType === 'actif' ? 1 : 0))
   const result = await runRosterBatch(
     { id: lot.created_by, isAdmin },
     {

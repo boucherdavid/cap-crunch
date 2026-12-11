@@ -595,10 +595,8 @@ export default function GestionEffectifsManager({
   const compositionOk = actifCounts.F === 12 && actifCounts.D === 6 && actifCounts.G === 2
   const reservistesOk = (projected?.reservistes.length ?? 0) >= 2
   const canSubmit     = cart.length > 0 && !capOver && compositionOk && reservistesOk && !isPending
-  // Programmable : seulement des changements de statut actif ↔ réserviste.
-  const cartSchedulable = cart.length > 0 && cart.every(i => i.type === 'change_status'
-    && (!i.newType1 || i.newType1 === 'actif' || i.newType1 === 'reserviste')
-    && (!i.newType2 || i.newType2 === 'actif' || i.newType2 === 'reserviste'))
+  // Programmable : seulement des changements de statut (actif, réserviste, banque de recrues).
+  const cartSchedulable = cart.length > 0 && cart.every(i => i.type === 'change_status')
   const canSchedule   = canSubmit && cartSchedulable && !!scheduleDate
 
   // ── Effects ────────────────────────────────────────────────────────────────
@@ -1313,7 +1311,7 @@ export default function GestionEffectifsManager({
           </div>
           {scheduleMode && (
             <p className="text-xs text-gray-500">
-              Changements actif ↔ réserviste seulement, jusqu&apos;à {scheduleWindow?.maxDays ?? 7}{' '}jours à l&apos;avance. Ils s&apos;appliquent ce jour-là avant les matchs, avec les règles habituelles vérifiées à nouveau. Tu peux les annuler jusqu&apos;à la veille ; un mouvement immédiat qui touche un de ces joueurs les annule.
+              Changements de statut seulement (actif, réserviste, banque de recrues), jusqu&apos;à {scheduleWindow?.maxDays ?? 7}{' '}jours à l&apos;avance. Ils s&apos;appliquent ce jour-là avant les matchs, avec les règles habituelles vérifiées à nouveau. Tu peux les annuler jusqu&apos;à la veille ; un mouvement immédiat qui touche un de ces joueurs les annule.
             </p>
           )}
         </div>
@@ -1436,7 +1434,7 @@ export default function GestionEffectifsManager({
                 className="bg-blue-600 text-white px-5 py-2 rounded font-medium text-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed">
                 {isPending ? 'En cours...' : 'Programmer'}
               </button>
-              {!cartSchedulable && <span className="text-xs text-red-600">Seuls les changements actif ↔ réserviste peuvent être programmés</span>}
+              {!cartSchedulable && <span className="text-xs text-red-600">Seuls les changements de statut peuvent être programmés</span>}
             </div>
           ) : (
             <button onClick={handleSubmit} disabled={!canSubmit}

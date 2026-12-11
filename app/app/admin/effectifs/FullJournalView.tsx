@@ -20,7 +20,7 @@ const AUTHOR_OPTIONS: { value: FullJournalFilters['author']; label: string }[] =
   { value: 'auto', label: 'Automatique' },
 ]
 
-const TYPE_FR: Record<string, string> = { actif: 'actif', reserviste: 'réserviste' }
+const TYPE_FR: Record<string, string> = { actif: 'actif', reserviste: 'réserviste', recrue: 'banque de recrues' }
 const SCHEDULED_LABEL: Record<string, string> = { pending: 'Programmé', applying: 'En cours', applied: 'Appliqué', cancelled: 'Annulé', failed: 'Refusé' }
 const SCHEDULED_CLS: Record<string, string> = {
   pending: 'bg-blue-100 text-blue-800', applying: 'bg-blue-100 text-blue-800', applied: 'bg-green-100 text-green-800',

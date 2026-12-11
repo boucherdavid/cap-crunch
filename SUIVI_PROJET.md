@@ -36,6 +36,7 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Exécution : cron Vercel quotidien 5 h 10 UTC (prod) + rattrapage accueil/Gestion d'effectifs (cache 10 min).
 - Migration `scheduled_roster_moves.sql` roulée par David en staging et en prod (2026-12-11). Vérifié contre staging (lecture seule) : échange réserviste ↔ actif accepté, actif retiré seul refusé (11/12), joueur déjà actif refusé.
 - Commit : `a52e792` — promu en prod le 2026-12-11 après validation de David.
+- **Recrues ajoutées** (demande de David, même jour, cas Danielson → banque / Kulich → actif) : statut programmable aussi vers/depuis la banque de recrues — retour en banque seulement si encore protégé (`isRookieProtected`), sortie seulement avec un contrat LNH (`hasSignedContract`), remise en banque comptée comme désactivation pour le délai. Vérifié contre staging (Kasper ↔ Leonard accepté, joueur non protégé refusé, plafond dépassé refusé).
 - Au passage : « Pas assez d'attaquants » (était « Pas assez de attaquants », `rosterLimits.ts`).
 
 **[Feat] — Prochains matchs : cases des jours de match** (`app/components/UpcomingGamesAnalysis.tsx`, `app/app/aide/AideTabs.tsx`) :

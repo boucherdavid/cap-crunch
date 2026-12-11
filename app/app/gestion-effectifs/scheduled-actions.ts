@@ -44,7 +44,7 @@ export async function scheduleMovesAction(input: {
   if (!me.isAdmin && me.id !== input.poolerId) return { error: 'Non autorisé' }
 
   const wanted = itemsFromActions(input.actions)
-  if (!wanted) return { error: 'Seuls les changements de statut actif ↔ réserviste peuvent être programmés.' }
+  if (!wanted) return { error: 'Seuls les changements de statut (actif, réserviste, banque de recrues) peuvent être programmés.' }
 
   const db = createAdminClient()
   const { data: saison } = await db.from('pool_seasons')
