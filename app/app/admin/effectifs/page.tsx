@@ -16,6 +16,8 @@ import MarqueurReportView from './MarqueurReportView'
 import CorrectionsManager from './CorrectionsManager'
 import { buildMarqueurReport, type MarqueurReport } from '@/lib/marqueur'
 import MarqueurJournalSection from './MarqueurJournalSection'
+import FullJournalView from './FullJournalView'
+import { loadFullJournal, parseFullJournalFilters, type FullJournal, type FullJournalFilters } from './journal-complet-actions'
 import { loadMarqueurJournal, type MarqueurJournal } from './marqueur-actions'
 import type { LtirSettings } from '@/lib/ltirEligibility'
 import { loadCapWatchDataAction, getPendingTradeOffersForAdminAction, getPendingLtirRequestsForAdminAction, getSharedTradeChatsForAdminAction, type SharedTradeChatView } from './cap-watch-actions'
@@ -26,6 +28,7 @@ const TABS = [
   { id: 'mouvements',   label: 'Mouvements' },
   { id: 'transactions', label: 'Transactions' },
   { id: 'approbation',  label: 'Approbation' },
+  { id: 'journal',      label: 'Journal complet' },
   { id: 'historique',   label: 'Historique' },
   { id: 'corrections',  label: 'Corrections' },
   { id: 'conformite',   label: 'Conformité cap' },
@@ -35,7 +38,7 @@ const TABS = [
 export default async function AdminEffectifsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>
+  searchParams: Promise<{ tab?: string; du?: string; au?: string; auteur?: string; pooler?: string; type?: string }>
 }) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -44,7 +47,8 @@ export default async function AdminEffectifsPage({
   const { data: me } = await supabase.from('poolers').select('is_admin').eq('id', user.id).single()
   if (!me?.is_admin) redirect('/')
 
-  const { tab = 'mouvements' } = await searchParams
+  const sp = await searchParams
+  const { tab = 'mouvements' } = sp
   const activeTab = TABS.some(t => t.id === tab) ? tab : 'mouvements'
 
   // ── Conformité cap ──────────────────────────────────────────────────────────
@@ -133,6 +137,14 @@ export default async function AdminEffectifsPage({
     }
   }
 
+  // ── Journal complet (David, 2026-12-11) ──────────────────────────────────
+  let fullJournal: FullJournal | null = null
+  let fullJournalFilters: FullJournalFilters | null = null
+  if (activeTab === 'journal') {
+    fullJournalFilters = parseFullJournalFilters(sp)
+    fullJournal = await loadFullJournal(fullJournalFilters)
+  }
+
   // ── Corrections de mouvements des poolers (David, 2026-11-05) ─────────────
   let poolersCorr: { id: string; name: string }[] = []
   let saisonCorrId: number | null = null
@@ -153,6 +165,11 @@ export default async function AdminEffectifsPage({
   return (
     <div>
       <AdminTabBar tabs={TABS} activeTab={activeTab} basePath="/admin/effectifs" />
+
+      {/* ── Journal complet ── */}
+      {activeTab === 'journal' && fullJournal && fullJournalFilters && (
+        <FullJournalView journal={fullJournal} filters={fullJournalFilters} />
+      )}
 
       {/* ── Corrections ── */}
       {activeTab === 'corrections' && (

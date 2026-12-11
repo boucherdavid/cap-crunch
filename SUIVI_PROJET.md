@@ -19,6 +19,16 @@ qu'un second inventaire dérive silencieusement de la réalité comme celui qui 
 jusqu'au 2026-07-17 (encore `/admin/joueurs`, `/admin/poolers`, `/admin/rosters` comme pages
 admin courantes, alors que ces routes avaient été consolidées en pages hub à onglets).
 
+### 2026-12-11
+
+**[Feat] — Onglet admin « Journal complet »** (`app/app/admin/effectifs/journal-complet-actions.ts`, `FullJournalView.tsx`, `page.tsx`) :
+- Demande de David : l'onglet Historique n'affichait rien — il ne lit que les saisies de reconstruction (`hist_%` de `roster_change_log`), jamais les vrais mouvements de la saison.
+- Nouvel onglet (choix de David, pour ne pas mélanger avec Historique) : tous les lots de `transactions` de la saison active, en cartes du Journal des activités (`journalCards.tsx`), filtres par URL : dates du/au (date effective, heure de l'Est, 7 derniers jours par défaut), fait par Pooler/Admin/Automatique, pooler visé, type. Lecture bornée par saison + dates, 500 lots au plus (avertissement).
+- Auteur (règles validées par David) : `created_by` pooler → Pooler ; échange (`created_by` vide) → Pooler (échange) ; `created_by` admin → Admin, sauf lot qui applique une demande de LTIR approuvée (même pooler et joueur, date dans la fenêtre soumission–décision ± 1 jour) → Pooler, approuvé par l'admin ; lot « Gestion d'effectifs »/« Ballotage » sans `created_by` (reconstitué par `backfill_journal_gestion.py`, `changed_by` vide quand l'admin agit) → Admin ; autre lot sans auteur (activation automatique des recrues) → Automatique.
+- Staging, 1er sept.–31 déc. : 225 lots — 173 pooler (dont 11 LTIR approuvées, 7 échanges), 51 admin, 1 automatique.
+- Pas d'index sur `transactions` (table petite, page admin) — à ajouter si la table grossit.
+- Commit : `à venir`
+
 ### 2026-12-07
 
 **[Feat] — Simulation : départ et simulé indépendants** (`app/app/simulation/SimulationTool.tsx`, `actions.ts`, `aide/AideTabs.tsx`) :
