@@ -622,7 +622,8 @@ const SECTIONS: Section[] = [
         <h4 className="text-sm font-semibold text-gray-700 mb-1.5">Prochains matchs de tes joueurs</h4>
         <ul className="text-sm text-gray-700 space-y-1.5">
           <li>• L&apos;onglet <strong>Prochains matchs</strong> de Mon alignement (ou de l&apos;alignement de n&apos;importe quel pooler) affiche le nombre de matchs de chaque joueur dans les prochains jours (horizon réglable de 2 à 7 jours).</li>
-          <li>• Code couleur : <span className="text-green-600 font-medium">vert ≥ 4 matchs</span>, <span className="text-blue-600 font-medium">bleu ≥ 2</span>, gris = aucun.</li>
+          <li>• Sous le nom, une case par jour de l&apos;horizon (L, M, M, J, V, S, D) : bleue = un match ce jour-là, grise = pas de match. Tu vois ainsi si les matchs sont groupés au début ou étalés. Sur ordinateur, survole une case pour voir l&apos;adversaire et l&apos;heure.</li>
+          <li>• Code couleur du nombre de matchs : <span className="text-green-600 font-medium">vert ≥ 5</span>, <span className="text-blue-600 font-medium">bleu ≥ 3</span>, gris foncé = 1 ou 2, gris pâle = aucun.</li>
         </ul>
       </div>
     ),

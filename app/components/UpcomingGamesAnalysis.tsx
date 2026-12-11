@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import TeamBadge from '@/components/TeamBadge'
-import { addDays, type DaySchedule, type OrgPlayer } from '@/lib/nhlWeeklySchedule'
+import { addDays, type DaySchedule, type Game, type OrgPlayer } from '@/lib/nhlWeeklySchedule'
 import { getPlayerBucket, type Bucket } from '@/lib/rosterLimits'
 
 const TYPE_BADGE: Record<string, string> = {
@@ -23,6 +23,37 @@ const POSITION_LABEL: Record<Bucket, string> = {
 }
 
 const HORIZON_OPTIONS = [2, 3, 4, 5, 6, 7]
+
+// Initiale du jour de la semaine (0 = dimanche), pour les cases de jours de match.
+const DAY_INITIAL = ['D', 'L', 'M', 'M', 'J', 'V', 'S']
+
+function weekdayIndex(isoDate: string): number {
+  return new Date(isoDate + 'T12:00:00Z').getUTCDay()
+}
+
+function fmtDayLong(isoDate: string) {
+  try {
+    return new Intl.DateTimeFormat('fr-CA', {
+      timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short',
+    }).format(new Date(isoDate + 'T12:00:00Z'))
+  } catch { return isoDate }
+}
+
+function fmtTimeET(iso: string) {
+  try {
+    const [h, m] = new Intl.DateTimeFormat('fr-CA', {
+      timeZone: 'America/Toronto', hour: '2-digit', minute: '2-digit', hour12: false,
+    }).format(new Date(iso)).split(/[: h]+/)
+    return `${Number(h)} h ${m}`
+  } catch { return '' }
+}
+
+function gameTitle(day: string, teamCode: string, game: Game | undefined): string {
+  if (!game) return `${fmtDayLong(day)} — pas de match`
+  const opp = game.homeAbbrev === teamCode ? `vs ${game.awayAbbrev}` : `@ ${game.homeAbbrev}`
+  const time = fmtTimeET(game.startTimeUTC)
+  return `${fmtDayLong(day)} — ${opp}${time ? `, ${time}` : ''}`
+}
 
 function fmtShortDate(isoDate: string) {
   try {
@@ -67,6 +98,25 @@ export default function UpcomingGamesAnalysis({
     }
     return counts
   }, [schedule7, horizon, today])
+
+  // Jours de l'horizon et match de chaque équipe par jour (David, 2026-12-11) : voir si les
+  // matchs d'un joueur sont groupés au début ou étalés sur l'horizon. Même horaire déjà chargé.
+  const horizonDays = useMemo(
+    () => Array.from({ length: horizon }, (_, i) => addDays(today, i)),
+    [today, horizon],
+  )
+  const gameByTeamDay = useMemo(() => {
+    const map: Record<string, Record<string, Game>> = {}
+    for (const day of schedule7) {
+      for (const g of day.games) {
+        for (const team of [g.awayAbbrev, g.homeAbbrev]) {
+          if (!map[team]) map[team] = {}
+          map[team][day.date] = g
+        }
+      }
+    }
+    return map
+  }, [schedule7])
 
   const players = useMemo(() => {
     return allOrgPlayers
@@ -151,6 +201,23 @@ export default function UpcomingGamesAnalysis({
                     {TYPE_BADGE[p.playerType]}
                   </span>
                 )}
+              </div>
+              <div className="flex gap-0.5 mt-1" aria-label="Jours de match">
+                {horizonDays.map(day => {
+                  const game = gameByTeamDay[p.teamCode]?.[day]
+                  return (
+                    <span
+                      key={day}
+                      title={gameTitle(day, p.teamCode, game)}
+                      aria-label={gameTitle(day, p.teamCode, game)}
+                      className={`w-4 h-4 rounded-sm text-[9px] leading-4 text-center font-semibold cursor-help ${
+                        game ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-400'
+                      }`}
+                    >
+                      {DAY_INITIAL[weekdayIndex(day)]}
+                    </span>
+                  )
+                })}
               </div>
             </div>
             <div className={`text-xl font-bold tabular-nums leading-none ${

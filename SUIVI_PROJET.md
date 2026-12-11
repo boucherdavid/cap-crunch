@@ -27,7 +27,12 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Auteur (règles validées par David) : `created_by` pooler → Pooler ; échange (`created_by` vide) → Pooler (échange) ; `created_by` admin → Admin, sauf lot qui applique une demande de LTIR approuvée (même pooler et joueur, date dans la fenêtre soumission–décision ± 1 jour) → Pooler, approuvé par l'admin ; lot « Gestion d'effectifs »/« Ballotage » sans `created_by` (reconstitué par `backfill_journal_gestion.py`, `changed_by` vide quand l'admin agit) → Admin ; autre lot sans auteur (activation automatique des recrues) → Automatique.
 - Staging, 1er sept.–31 déc. : 225 lots — 173 pooler (dont 11 LTIR approuvées, 7 échanges), 51 admin, 1 automatique.
 - Pas d'index sur `transactions` (table petite, page admin) — à ajouter si la table grossit.
-- Commit : `à venir`
+- Commit : `f66707c` — promu en prod le 2026-12-11 après validation de David.
+
+**[Feat] — Prochains matchs : cases des jours de match** (`app/components/UpcomingGamesAnalysis.tsx`, `app/app/aide/AideTabs.tsx`) :
+- Demande de David : voir si les matchs d'un joueur sont groupés au début de l'horizon ou étalés. Une case par jour de l'horizon sous le nom (initiale du jour, bleue = match), infobulle adversaire + heure (ET).
+- Aucune nouvelle lecture : même horaire `schedule7` déjà chargé.
+- `/aide` : ajout des cases, et code couleur corrigé (le texte disait vert ≥ 4 / bleu ≥ 2, le code fait ≥ 5 / ≥ 3).
 
 ### 2026-12-07
 
