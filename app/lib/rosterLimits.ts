@@ -46,7 +46,9 @@ export function validateRosterLimits(entries: RosterLimitEntry[], poolCap: numbe
 
   for (const bucket of (['forward', 'defense', 'goalie'] as Bucket[])) {
     if (counts[bucket] !== ACTIVE_LIMITS[bucket]) {
-      return `${counts[bucket] > ACTIVE_LIMITS[bucket] ? 'Trop de' : 'Pas assez de'} ${BUCKET_LABELS[bucket]} (${counts[bucket]} / ${ACTIVE_LIMITS[bucket]})`
+      const label = BUCKET_LABELS[bucket]
+      const de = /^[aeiouyéè]/i.test(label) ? "d'" : 'de '
+      return `${counts[bucket] > ACTIVE_LIMITS[bucket] ? 'Trop' : 'Pas assez'} ${de}${label} (${counts[bucket]} / ${ACTIVE_LIMITS[bucket]})`
     }
   }
 

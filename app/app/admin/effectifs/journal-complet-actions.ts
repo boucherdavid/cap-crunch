@@ -6,6 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { localMidnightUTC } from '@/lib/dateRanges'
 import { classifyTx, type TabKey } from '@/app/journal-transactions/journalCards'
 import { JOURNAL_NOTES_GESTION, JOURNAL_NOTES_BALLOTAGE } from '@/lib/transactionJournal'
+import { listScheduledMoves, type ScheduledMoveView } from '@/lib/scheduledMoves'
 
 export type JournalAuthor = 'pooler' | 'admin' | 'auto'
 export type JournalAuthorDetail = 'echange' | 'ltir' | null
@@ -27,6 +28,7 @@ export type FullJournalEntry = {
 }
 
 export type FullJournal = {
+  scheduled: ScheduledMoveView[]
   entries: FullJournalEntry[]
   truncated: boolean
   poolers: { id: string; name: string }[]
@@ -71,12 +73,12 @@ export async function loadFullJournal(filters: FullJournalFilters): Promise<Full
   ])
   const poolerList = (poolers ?? []) as { id: string; name: string; is_admin: boolean }[]
   const base = { poolers: poolerList.map(p => ({ id: p.id, name: p.name })), season: (season?.season as string) ?? null }
-  if (!season) return { ...base, entries: [], truncated: false }
+  if (!season) return { ...base, scheduled: [], entries: [], truncated: false }
 
   const fromIso = localMidnightUTC(filters.from).toISOString()
   const toIso = localMidnightUTC(shiftDay(filters.to, 1)).toISOString()
 
-  const [{ data: txs }, { data: ltirReqs }] = await Promise.all([
+  const [{ data: txs }, { data: ltirReqs }, scheduled] = await Promise.all([
     db.from('transactions')
       .select(`
         id, notes, created_at, created_by, override_note,
@@ -100,6 +102,8 @@ export async function loadFullJournal(filters: FullJournalFilters): Promise<Full
       .select('pooler_id, ltir_player_id, submitted_at, effective_at, decided_at')
       .eq('pool_season_id', season.id)
       .eq('status', 'approved'),
+    // Changements programmés : en attente et résolus des 7 derniers jours, tous les poolers.
+    listScheduledMoves({ saisonId: season.id as number }),
   ])
 
   const truncated = (txs ?? []).length > FULL_JOURNAL_LIMIT
@@ -152,5 +156,6 @@ export async function loadFullJournal(filters: FullJournalFilters): Promise<Full
     entries.push({ tx, tab, author, authorDetail, authorName })
   }
 
-  return { ...base, entries, truncated }
+  const scheduledShown = filters.poolerId ? scheduled.filter(m => m.poolerId === filters.poolerId) : scheduled
+  return { ...base, scheduled: scheduledShown, entries, truncated }
 }

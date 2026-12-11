@@ -24,6 +24,7 @@ import { after } from 'next/server'
 import SectionIcon, { sectionBorderClass, type SectionId } from '@/components/SectionIcon'
 import MobileFold from '@/components/MobileFold'
 import { runHomeSyncsHourly } from '@/lib/homeSyncs'
+import { applyDueScheduledMovesIfAny } from '@/lib/scheduledMoves'
 import { loadRecentNhlTransactions, type NhlTransactionView } from '@/lib/nhlTransactions'
 import { poolDraftYear } from '@/lib/poolDraftYear'
 import { getPoolGoaliesTonight, type PoolGoalieTonight } from '@/lib/startingGoalies'
@@ -935,6 +936,8 @@ export default async function Home() {
   // Retours de LTIR, signatures/échanges de la LNH, délais (ballotage, échanges, plafond) :
   // en arrière-plan, au plus une fois par heure pour tout le site (lib/homeSyncs.ts).
   after(() => runHomeSyncsHourly())
+  // Changements programmés dont la date est arrivée (filet de la tâche de nuit, lib/scheduledMoves.ts).
+  after(() => applyDueScheduledMovesIfAny())
 
   const [{ data: saison }, { data: seriesSaison }, { data: me }] = await Promise.all([
     supabase.from('pool_seasons').select('id, season, pool_cap, season_started, season_started_at').eq('is_active', true).eq('is_playoff', false).single(),

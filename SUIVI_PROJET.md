@@ -29,6 +29,14 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Pas d'index sur `transactions` (table petite, page admin) — à ajouter si la table grossit.
 - Commit : `f66707c` — promu en prod le 2026-12-11 après validation de David.
 
+**[Feat] — Changements programmés dans Gestion d'effectifs** (`app/lib/scheduledMoves.ts`, `app/lib/rosterBatch.ts`, `app/app/gestion-effectifs/scheduled-actions.ts`, `GestionEffectifsManager.tsx`, `actions.ts`, `page.tsx`, `app/app/api/cron/scheduled-moves/route.ts`, `vercel.json`, `app/app/page.tsx`, `components/pooler-todo-actions.ts`, `admin/config/ScheduledMovesSettingsForm.tsx`, `admin/effectifs/FullJournalView.tsx`, `aide/AideTabs.tsx`, migration `supabase_migrations/scheduled_roster_moves.sql`) :
+- Demande de David : programmer des changements de type pour une date à venir, annulables d'ici là. Décisions de David : horizon 7 jours paramétrable, privé (pooler + admins), un mouvement immédiat en conflit annule le lot programmé, plusieurs lots permis (un par date).
+- Actif ↔ réserviste seulement ; effet 8 h ET le jour choisi ; validation en programmant et à l'application (délai de réactivation jugé à la date, sans exceptions — plus strict qu'une soumission immédiate, assumé) ; échec = rien d'écrit + avis.
+- Refactorisation : le corps de `submitBatchAction` déplacé tel quel dans `runRosterBatch` (`lib/rosterBatch.ts`, sans `'use server'`), avec `actor`, `asOf` (délais) et `defer` (tâches après la réponse) ; `submitBatchAction` = authentification + appel + annulation des lots en conflit. Durcissement au passage : `forcedDate`/`forcedAt` ignorés pour un non-admin.
+- Exécution : cron Vercel quotidien 5 h 10 UTC (prod) + rattrapage accueil/Gestion d'effectifs (cache 10 min).
+- Migration `scheduled_roster_moves.sql` roulée par David en staging et en prod (2026-12-11). Vérifié contre staging (lecture seule) : échange réserviste ↔ actif accepté, actif retiré seul refusé (11/12), joueur déjà actif refusé.
+- Au passage : « Pas assez d'attaquants » (était « Pas assez de attaquants », `rosterLimits.ts`).
+
 **[Feat] — Prochains matchs : cases des jours de match** (`app/components/UpcomingGamesAnalysis.tsx`, `app/app/aide/AideTabs.tsx`) :
 - Demande de David : voir si les matchs d'un joueur sont groupés au début de l'horizon ou étalés. Une case par jour de l'horizon sous le nom (initiale du jour, bleue = match), infobulle adversaire + heure (ET).
 - Aucune nouvelle lecture : même horaire `schedule7` déjà chargé.

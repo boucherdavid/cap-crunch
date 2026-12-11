@@ -1824,6 +1824,26 @@ statut ; lignes du journal retirées). Refusé si un joueur du lot a bougé depu
 pooler. Alignement non conforme après coup = avertissement, jamais un blocage (admin). Avis push au pooler.
 Pas pour les échanges entre poolers.
 
+**Changements programmés** (`lib/scheduledMoves.ts`, table `scheduled_roster_moves` — David, 2026-12-11) :
+dans Gestion d'effectifs, « Quand ? Maintenant / Programmer pour le … » : un panier de changements
+actif ↔ réserviste **seulement**, pour une date de demain à `app_settings.scheduled_moves_max_days`
+(7 par défaut, Configuration → Général), un lot en attente par pooler et par date. Validé en
+programmant (alignement actuel + lots en attente plus tôt + ce lot : 12/6/2, plafond, délai de
+réactivation jugé **à la date**, sans les exceptions blessé/poste vacant/ballotage), puis de nouveau
+à l'application. Appliqué par `runRosterBatch` (`lib/rosterBatch.ts`, cœur de `submitBatchAction`
+sorti du fichier `'use server'` pour ne pas être exposé ; auteur = celui qui a programmé) avec
+`forcedDate` = la date (8 h ET, avant les matchs) et `asOf` = la date pour les délais. Exécution :
+Vercel Cron `/api/cron/scheduled-moves` (5 h 10 UTC, prod seulement) + rattrapage au chargement de
+l'accueil (`after`) et de Gestion d'effectifs (avant l'affichage), vérification en cache 10 min.
+Réservation `pending → applying` conditionnelle (jamais appliqué deux fois). Échec → `failed`, rien
+d'écrit, avis push + courriel au pooler et aux admins ; succès → push au pooler. Annulable jusqu'à
+la veille (`cancelScheduledMoveAction`) ; **tout mouvement immédiat réussi qui touche un joueur d'un
+lot en attente l'annule** (`cancelScheduledMovesTouchedBy`, appelé par `submitBatchAction`, donc
+aussi à l'approbation d'une demande de LTIR — avis au pooler si l'auteur est un autre). Échanges,
+libérations admin, etc. : rattrapés par la validation à l'application. Privé (RLS sans politique) :
+le pooler et les admins (onglet Journal complet). « À faire » : lots en attente (info) et refusés
+depuis 48 h.
+
 **Journal des lots de Gestion d'effectifs** (David, 2026-10-16) : `submitBatchAction` écrit une
 `transactions` par lot (note « Gestion d'effectifs », ou « Ballotage » — la contrainte de
 `transaction_items` n'accepte pas `ballotage`, l'onglet est reconnu par la note), un item par ligne

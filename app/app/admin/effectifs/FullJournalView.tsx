@@ -20,6 +20,13 @@ const AUTHOR_OPTIONS: { value: FullJournalFilters['author']; label: string }[] =
   { value: 'auto', label: 'Automatique' },
 ]
 
+const TYPE_FR: Record<string, string> = { actif: 'actif', reserviste: 'réserviste' }
+const SCHEDULED_LABEL: Record<string, string> = { pending: 'Programmé', applying: 'En cours', applied: 'Appliqué', cancelled: 'Annulé', failed: 'Refusé' }
+const SCHEDULED_CLS: Record<string, string> = {
+  pending: 'bg-blue-100 text-blue-800', applying: 'bg-blue-100 text-blue-800', applied: 'bg-green-100 text-green-800',
+  cancelled: 'bg-gray-100 text-gray-600', failed: 'bg-red-100 text-red-700',
+}
+
 function AuthorBadge({ e }: { e: FullJournalEntry }) {
   if (e.author === 'admin') {
     return <span className="text-xs px-1.5 py-0.5 rounded bg-purple-100 text-purple-800">Admin{e.authorName ? ` (${e.authorName})` : ''}</span>
@@ -81,6 +88,28 @@ export default function FullJournalView({ journal, filters }: { journal: FullJou
         <button type="submit" className="px-3 py-1.5 rounded bg-slate-800 text-white text-sm hover:bg-slate-700">Filtrer</button>
         <a href="/admin/effectifs?tab=journal" className="text-xs text-gray-500 hover:text-gray-700 pb-2">Réinitialiser</a>
       </form>
+
+      {journal.scheduled.length > 0 && (
+        <div className="bg-white rounded-lg shadow p-4 space-y-2">
+          <h2 className="text-sm font-semibold text-gray-700">Changements programmés</h2>
+          <p className="text-xs text-gray-500">En attente, et résolus depuis 7 jours. Le pooler peut annuler un changement en attente jusqu&apos;à la veille, dans Gestion d&apos;effectifs.</p>
+          <ul className="divide-y divide-gray-100">
+            {journal.scheduled.map(m => (
+              <li key={m.id} className="py-2 text-sm">
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <span className="font-medium text-gray-800">{m.poolerName}</span>
+                  <span className="text-gray-500">{new Date(`${m.effectiveDate}T12:00:00Z`).toLocaleDateString('fr-CA', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' })}</span>
+                  <span className={`text-xs px-1.5 py-0.5 rounded ${SCHEDULED_CLS[m.status]}`}>{SCHEDULED_LABEL[m.status]}</span>
+                </div>
+                <p className="text-gray-700">
+                  {m.items.map(i => `${i.playerName} : ${TYPE_FR[i.oldType]} → ${TYPE_FR[i.newType]}`).join(' · ')}
+                </p>
+                {m.resultMessage && m.status !== 'pending' && <p className="text-xs text-gray-500">{m.resultMessage}</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <p className="text-sm text-gray-600">
         {count} soumission{count > 1 ? 's' : ''} · Pooler : {counts.pooler} · Admin : {counts.admin}

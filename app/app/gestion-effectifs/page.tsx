@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import GestionEffectifsManager from './GestionEffectifsManager'
 import WatchlistPanel from '@/components/WatchlistPanel'
+import { applyDueScheduledMovesIfAny } from '@/lib/scheduledMoves'
 
 export const metadata = { title: 'Gestion d\'effectifs' }
 export const dynamic = 'force-dynamic'
@@ -17,6 +18,10 @@ export default async function GestionEffectifsPage({
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
+
+  // Changements programmés dont la date est arrivée : appliqués avant d'afficher l'alignement
+  // (filet de la tâche de nuit — vérification en cache, voir lib/scheduledMoves.ts).
+  await applyDueScheduledMovesIfAny()
 
   const [{ data: pooler }, { data: saison }] = await Promise.all([
     supabase.from('poolers').select('id, name, is_admin').eq('id', user.id).single(),

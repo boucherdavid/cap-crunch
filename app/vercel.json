@@ -1,6 +1,7 @@
 {
   "regions": ["pdx1"],
   "crons": [
-    { "path": "/api/cron/stats", "schedule": "0 6 * * *" }
+    { "path": "/api/cron/stats", "schedule": "0 6 * * *" },
+    { "path": "/api/cron/scheduled-moves", "schedule": "10 5 * * *" }
   ]
 }

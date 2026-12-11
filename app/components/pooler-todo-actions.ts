@@ -189,5 +189,30 @@ export async function getPoolerTodoAction(seenSince: string | null): Promise<Poo
     })
   }
 
+  // Changements programmés (David, 2026-12-11) : en attente (info) et refusés depuis 48 h.
+  const { data: scheduled } = await db.from('scheduled_roster_moves')
+    .select('id, effective_date, status, resolved_at, result_message')
+    .eq('pooler_id', me).eq('pool_season_id', season.id)
+    .or(`status.eq.pending,and(status.eq.failed,resolved_at.gte.${new Date(Date.now() - 48 * 3_600_000).toISOString()})`)
+    .order('effective_date')
+  for (const m of (scheduled ?? []) as { id: number; effective_date: string; status: string; result_message: string | null }[]) {
+    const day = new Date(`${m.effective_date}T12:00:00Z`).toLocaleDateString('fr-CA', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+    items.push(m.status === 'failed'
+      ? {
+          key: `scheduled-failed-${m.id}`,
+          title: `Changement programmé du ${day} refusé`,
+          detail: m.result_message ?? "Ton alignement n'a pas changé.",
+          href: EFFECTIFS,
+          urgent: true,
+        }
+      : {
+          key: `scheduled-${m.id}`,
+          title: `Changement programmé le ${day}`,
+          detail: "S'appliquera avant les matchs ; annulable jusqu'à la veille.",
+          href: EFFECTIFS,
+          info: true,
+        })
+  }
+
   return { trades, waivers, total: items.filter(i => !i.info).length, items }
 }

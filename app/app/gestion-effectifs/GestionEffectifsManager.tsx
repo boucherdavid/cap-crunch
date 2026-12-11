@@ -25,6 +25,11 @@ import {
 import { isReactivationLocked, formatUnlockDay } from '@/lib/reactivationDelay'
 import type { LtirRequestView } from '@/lib/ltirRequests'
 import { fmtLtirEffective } from '@/lib/ltirEffective'
+import {
+  scheduleMovesAction, cancelScheduledMoveAction, listScheduledMovesAction, getScheduleWindowAction,
+  type ScheduleWindow,
+} from './scheduled-actions'
+import type { ScheduledMoveView } from '@/lib/scheduledMoves'
 import type { LtirReturnWatchView } from '@/lib/ltirReturns'
 import BenchBadge from '@/components/BenchBadge'
 import type {
@@ -90,8 +95,11 @@ function posCategory(pos: string | null): 'F' | 'D' | 'G' {
   return 'F'
 }
 
-function isLocked(entry: RosterEntry | undefined, delaiJours: number): boolean {
-  if (!entry?.lastDeactivatedAt || entry.undoableToday) return false
+// `asOf` : date d'un changement programmé (David, 2026-12-11) — le délai est jugé à cette date.
+function isLocked(entry: RosterEntry | undefined, delaiJours: number, asOf?: Date): boolean {
+  if (!entry?.lastDeactivatedAt) return false
+  if (asOf) return isReactivationLocked(entry.lastDeactivatedAt, delaiJours, asOf)
+  if (entry.undoableToday) return false
   return isReactivationLocked(entry.lastDeactivatedAt, delaiJours)
 }
 
@@ -106,9 +114,15 @@ type StatusMove = { entry: RosterEntry; to: string }
 // 2026-10-08) — même règle que submitBatchAction, qui reste la source de vérité : un poste actif
 // déjà vacant (ex : après une mise sur LTIR approuvée) ou un actif blessé désactivé dans le même
 // lot permet chacun de réactiver un joueur verrouillé. `moves` = panier puis formulaire en cours.
-function blockedReactivations(roster: RosterForPooler | null, moves: StatusMove[], delaiJours: number, ballotageCount = 0): Set<number> {
+function blockedReactivations(roster: RosterForPooler | null, moves: StatusMove[], delaiJours: number, ballotageCount = 0, asOf?: Date): Set<number> {
   const blocked = new Set<number>()
   if (!roster) return blocked
+  // Changement programmé : délai jugé à sa date, sans les exceptions (blessé, poste vacant,
+  // ballotage), qui dépendent de l'alignement de ce jour-là — même règle que lib/scheduledMoves.ts.
+  if (asOf) {
+    for (const m of moves) if (m.to === 'actif' && isLocked(m.entry, delaiJours, asOf)) blocked.add(m.entry.id)
+    return blocked
+  }
   const base = new Map<number, RosterEntry>()
   for (const e of [...roster.actifs, ...roster.reservistes, ...roster.ltir, ...roster.recrues]) base.set(e.id, e)
   const holes = { F: 12, D: 6, G: 2 }
@@ -447,6 +461,14 @@ export default function GestionEffectifsManager({
   const [addLtirReplType, setAddLtirReplType] = useState<'actif' | 'reserviste' | null>(null)
   const [searchKey, setSearchKey]           = useState(0)
 
+  // Changements programmés (David, 2026-12-11) : panier appliqué à une date à venir.
+  const [scheduleMode, setScheduleMode]         = useState(false)
+  const [scheduleDate, setScheduleDate]         = useState('')
+  const [scheduleWindow, setScheduleWindow]     = useState<ScheduleWindow | null>(null)
+  const [scheduledMoves, setScheduledMoves]     = useState<ScheduledMoveView[]>([])
+  const [scheduleSuccess, setScheduleSuccess]   = useState<string | null>(null)
+  const scheduleAsOf = scheduleMode && scheduleDate ? new Date(`${scheduleDate}T12:00:00Z`) : undefined
+
   // Admin date override
   const [forceDateEnabled, setForceDateEnabled] = useState(false)
   const [forcedDate, setForcedDate]             = useState(todayLocal)
@@ -546,7 +568,7 @@ export default function GestionEffectifsManager({
     if (ret) formMoves.push({ entry: ret, to: addReturnNewType })
     if (act) formMoves.push({ entry: act, to: addDeactifNewType })
   }
-  const blockedIds = blockedReactivations(roster, [...cartMoves(cart), ...formMoves], delaiReactivationJours, cart.filter(i => i.type === 'ballotage').length)
+  const blockedIds = blockedReactivations(roster, [...cartMoves(cart), ...formMoves], delaiReactivationJours, cart.filter(i => i.type === 'ballotage').length, scheduleAsOf)
   const returnLtirLocked  = !isAdmin && blockedIds.has(addReturnLtirId)
   // Durée minimale sur LTIR (David, 2026-11-08) : levée seulement si le panier met sur LTIR un
   // joueur de même position admissible au LTIR. Même règle que submitBatchAction (source de vérité).
@@ -573,6 +595,11 @@ export default function GestionEffectifsManager({
   const compositionOk = actifCounts.F === 12 && actifCounts.D === 6 && actifCounts.G === 2
   const reservistesOk = (projected?.reservistes.length ?? 0) >= 2
   const canSubmit     = cart.length > 0 && !capOver && compositionOk && reservistesOk && !isPending
+  // Programmable : seulement des changements de statut actif ↔ réserviste.
+  const cartSchedulable = cart.length > 0 && cart.every(i => i.type === 'change_status'
+    && (!i.newType1 || i.newType1 === 'actif' || i.newType1 === 'reserviste')
+    && (!i.newType2 || i.newType2 === 'actif' || i.newType2 === 'reserviste'))
+  const canSchedule   = canSubmit && cartSchedulable && !!scheduleDate
 
   // ── Effects ────────────────────────────────────────────────────────────────
 
@@ -602,6 +629,16 @@ export default function GestionEffectifsManager({
     if (!poolerId || activeTab !== 'mouvements') return
     getAwardedWaiverClaimsAction(saisonId, poolerId, season).then(setAwardedClaims)
   }, [poolerId, saisonId, season, activeTab])
+
+  // Changements programmés du pooler et fenêtre de dates permise (David, 2026-12-11).
+  useEffect(() => {
+    if (!poolerId || activeTab !== 'mouvements') return
+    listScheduledMovesAction(poolerId, saisonId).then(setScheduledMoves).catch(() => setScheduledMoves([]))
+    getScheduleWindowAction().then(w => {
+      setScheduleWindow(w)
+      setScheduleDate(d => d || w.minDate)
+    }).catch(() => {})
+  }, [poolerId, saisonId, activeTab])
 
   // Demandes de LTIR en attente (David, 2026-09-23) — même second déclencheur que les claims
   // de ballotage ci-dessus (l'admin peut approuver/rejeter pendant qu'on est déjà sur l'onglet).
@@ -834,6 +871,36 @@ export default function GestionEffectifsManager({
       setAwardedClaims(claims)
       setPendingLtirRequests(pendingLtir)
       setLtirReturns(returns)
+      // Un mouvement immédiat peut annuler un changement programmé (conflit).
+      listScheduledMovesAction(poolerId, saisonId).then(setScheduledMoves).catch(() => {})
+    })
+  }
+
+  function handleSchedule() {
+    setError(null)
+    setSubmitWarning(null)
+    setSuccess(false)
+    setScheduleSuccess(null)
+    startTransition(async () => {
+      const result = await scheduleMovesAction({
+        poolerId, saisonId, effectiveDate: scheduleDate, actions: cart.map(cartItemToInput),
+      })
+      if (result.error) { setError(result.error); return }
+      setScheduleSuccess(result.success ?? 'Changement programmé.')
+      setCart([])
+      resetAddForm()
+      setScheduledMoves(await listScheduledMovesAction(poolerId, saisonId))
+      refreshPoolerTodo()
+    })
+  }
+
+  function handleCancelScheduled(id: number) {
+    if (!confirm('Annuler ce changement programmé ?')) return
+    startTransition(async () => {
+      const result = await cancelScheduledMoveAction(id)
+      if (result.error) { setError(result.error); return }
+      setScheduledMoves(await listScheduledMovesAction(poolerId, saisonId))
+      refreshPoolerTodo()
     })
   }
 
@@ -867,7 +934,14 @@ export default function GestionEffectifsManager({
   // ── Add-form fields ────────────────────────────────────────────────────────
 
   function renderLockWarning(entry: RosterEntry | undefined, label: string) {
-    if (!entry || !isLocked(entry, delaiReactivationJours)) return null
+    if (!entry || !isLocked(entry, delaiReactivationJours, scheduleAsOf)) return null
+    if (scheduleAsOf && !isAdmin) {
+      return (
+        <p className="text-xs text-orange-600 mt-1">
+          {label} ne peut pas être réactivé avant le {unlockDate(entry, delaiReactivationJours)} (délai {delaiReactivationJours}{' '}j) : choisis une date de programmation à partir de ce jour-là.
+        </p>
+      )
+    }
     if (!isAdmin && !blockedIds.has(entry.id)) {
       return (
         <p className="text-xs text-green-700 mt-1">
@@ -1066,6 +1140,7 @@ export default function GestionEffectifsManager({
 
   const visibleActions = ACTION_DEFS
     .filter(a => isAdmin || !a.adminOnly)
+    .filter(a => !scheduleMode || a.type === 'change_status')
     .map(a => (!isAdmin && (a.type === 'ltir' || a.type === 'ltir_sign'))
       ? { ...a, description: `${a.description} (approbation admin requise)` }
       : a)
@@ -1208,6 +1283,42 @@ export default function GestionEffectifsManager({
         </div>
       ))}
 
+      {/* Changements programmés (David, 2026-12-11) */}
+      {roster && scheduledMoves.length > 0 && (
+        <ScheduledMovesList moves={scheduledMoves} onCancel={handleCancelScheduled} disabled={isPending} />
+      )}
+
+      {/* Quand : maintenant ou à une date à venir */}
+      {roster && projected && (
+        <div className="bg-white rounded-lg shadow p-5 space-y-2">
+          <p className="text-sm font-semibold text-gray-700">Quand ?</p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+            <label className="flex items-center gap-2">
+              <input type="radio" name="when" checked={!scheduleMode} onChange={() => { setScheduleMode(false); setScheduleSuccess(null) }} />
+              Maintenant
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="radio" name="when" checked={scheduleMode} onChange={() => { setScheduleMode(true); setForceDateEnabled(false); setSuccess(false) }} />
+              Programmer pour le
+            </label>
+            <input
+              type="date"
+              value={scheduleDate}
+              min={scheduleWindow?.minDate}
+              max={scheduleWindow?.maxDate}
+              disabled={!scheduleMode}
+              onChange={e => setScheduleDate(e.target.value)}
+              className="border border-gray-300 rounded px-3 py-1.5 text-sm disabled:opacity-50"
+            />
+          </div>
+          {scheduleMode && (
+            <p className="text-xs text-gray-500">
+              Changements actif ↔ réserviste seulement, jusqu&apos;à {scheduleWindow?.maxDays ?? 7}{' '}jours à l&apos;avance. Ils s&apos;appliquent ce jour-là avant les matchs, avec les règles habituelles vérifiées à nouveau. Tu peux les annuler jusqu&apos;à la veille ; un mouvement immédiat qui touche un de ces joueurs les annule.
+            </p>
+          )}
+        </div>
+      )}
+
       {/* Add-action form */}
       {roster && projected && (
         <div className="bg-white rounded-lg shadow p-5 space-y-4">
@@ -1267,7 +1378,7 @@ export default function GestionEffectifsManager({
       )}
 
       {/* Admin date override */}
-      {isAdmin && cart.length > 0 && (
+      {isAdmin && cart.length > 0 && !scheduleMode && (
         <div className="bg-white rounded-lg shadow p-5 space-y-3">
           <div className="flex items-center gap-3">
             <input type="checkbox" id="force-date" checked={forceDateEnabled} onChange={e => setForceDateEnabled(e.target.checked)} className="rounded border-gray-300" />
@@ -1319,10 +1430,20 @@ export default function GestionEffectifsManager({
               </span>
             </div>
           </div>
-          <button onClick={handleSubmit} disabled={!canSubmit}
-            className="bg-blue-600 text-white px-5 py-2 rounded font-medium text-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed shrink-0">
-            {isPending ? 'En cours...' : 'Soumettre'}
-          </button>
+          {scheduleMode ? (
+            <div className="flex flex-col items-end gap-1 shrink-0">
+              <button onClick={handleSchedule} disabled={!canSchedule}
+                className="bg-blue-600 text-white px-5 py-2 rounded font-medium text-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                {isPending ? 'En cours...' : 'Programmer'}
+              </button>
+              {!cartSchedulable && <span className="text-xs text-red-600">Seuls les changements actif ↔ réserviste peuvent être programmés</span>}
+            </div>
+          ) : (
+            <button onClick={handleSubmit} disabled={!canSubmit}
+              className="bg-blue-600 text-white px-5 py-2 rounded font-medium text-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed shrink-0">
+              {isPending ? 'En cours...' : 'Soumettre'}
+            </button>
+          )}
         </div>
       )}
 
@@ -1334,6 +1455,7 @@ export default function GestionEffectifsManager({
             : '✓ Mouvements appliqués avec succès.'}
         </div>
       )}
+      {scheduleSuccess && <div className="bg-green-50 border border-green-200 rounded-lg p-4 text-sm text-green-700">✓ {scheduleSuccess}</div>}
       {submitWarning && <div className="bg-orange-50 border border-orange-200 rounded-lg p-4 text-sm text-orange-700">⚠ {submitWarning}</div>}
     </div>
   )
@@ -1489,6 +1611,64 @@ export default function GestionEffectifsManager({
           <MovementHistoryPanel poolerId={poolerId || null} poolerName={poolerName} refreshKey={historyRefresh} saisonId={saisonId} excludePreseason fullWidth />
         </div>
       </div>
+    </div>
+  )
+}
+
+
+// Changements programmés du pooler (David, 2026-12-11) : en attente (annulables jusqu'à la veille)
+// et résolus des 7 derniers jours.
+const SCHEDULED_STATUS: Record<ScheduledMoveView['status'], { label: string; cls: string }> = {
+  pending:   { label: 'Programmé', cls: 'bg-blue-100 text-blue-800' },
+  applying:  { label: 'En cours', cls: 'bg-blue-100 text-blue-800' },
+  applied:   { label: 'Appliqué', cls: 'bg-green-100 text-green-800' },
+  cancelled: { label: 'Annulé', cls: 'bg-gray-100 text-gray-600' },
+  failed:    { label: 'Refusé', cls: 'bg-red-100 text-red-700' },
+}
+
+function fmtScheduledDay(day: string): string {
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString('fr-CA', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' })
+}
+
+function ScheduledMovesList({ moves, onCancel, disabled }: {
+  moves: ScheduledMoveView[]
+  onCancel: (id: number) => void
+  disabled: boolean
+}) {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' })
+  return (
+    <div className="bg-white rounded-lg shadow p-5 space-y-3">
+      <p className="text-sm font-semibold text-gray-700">Changements programmés</p>
+      <ul className="space-y-3">
+        {moves.map(m => {
+          const st = SCHEDULED_STATUS[m.status]
+          return (
+            <li key={m.id} className="border border-gray-100 rounded p-3 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium text-gray-800 first-letter:uppercase">{fmtScheduledDay(m.effectiveDate)}</span>
+                  <span className={`text-xs px-1.5 py-0.5 rounded ${st.cls}`}>{st.label}</span>
+                </div>
+                {m.status === 'pending' && m.effectiveDate > today && (
+                  <button onClick={() => onCancel(m.id)} disabled={disabled}
+                    className="text-xs text-red-600 hover:text-red-800 disabled:opacity-50">Annuler</button>
+                )}
+              </div>
+              <ul className="text-sm text-gray-700 space-y-0.5">
+                {m.items.map(i => (
+                  <li key={i.entryId}>
+                    {i.playerName}{i.teamCode && <span className="text-xs text-gray-400 ml-1">{i.teamCode}</span>}
+                    {' : '}{STATUS_LABEL[i.oldType] ?? i.oldType} → {STATUS_LABEL[i.newType] ?? i.newType}
+                  </li>
+                ))}
+              </ul>
+              {m.resultMessage && m.status !== 'pending' && (
+                <p className={`text-xs ${m.status === 'failed' ? 'text-red-700' : 'text-gray-500'}`}>{m.resultMessage}</p>
+              )}
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
