@@ -40,6 +40,7 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Jour d'effet = demain si le match de son équipe est commencé (même règle que `computeBatchEffectiveDate`, heure du serveur passée en prop) ; déblocage = `reactivationUnlockDay()`. Exceptions au délai non montrées.
 - Build Vercel cassé au premier envoi (`923732b`) : `nhlWeeklySchedule.ts` (importé par des composants client) importait `REACTIVATION_DELAY_FILTER` de `gameDayLock.ts`, qui dépend de `supabase/server` (`next/headers`). Constante déplacée dans `reactivationDelay.ts` (pur), réexportée par `gameDayLock.ts`. Leçon : `next build` avant de pousser quand un fichier partagé client/serveur change d'imports.
 - `fetchOrgPlayersForPooler` lit la dernière désactivation (`REACTIVATION_DELAY_FILTER`) des réservistes et recrues : une lecture bornée par pooler + saison (index). Aucun appel LNH de plus.
+- Commits : `923732b`, `805b3dc` — promus en prod le 2026-12-11 après validation de David.
 
 ### 2026-12-07
 
