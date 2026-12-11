@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import TeamBadge from '@/components/TeamBadge'
 import { addDays, type DaySchedule, type Game, type OrgPlayer } from '@/lib/nhlWeeklySchedule'
 import { getPlayerBucket, type Bucket } from '@/lib/rosterLimits'
+import { reactivationUnlockDay } from '@/lib/reactivationDelay'
 
 const TYPE_BADGE: Record<string, string> = {
   reserviste: 'RÉS',
@@ -48,6 +49,60 @@ function fmtTimeET(iso: string) {
   } catch { return '' }
 }
 
+// Même règle que computeBatchEffectiveDate (lib/gameDayLock.ts) : un match commencé = état LNH
+// commencé, ou heure prévue passée si l'état est inconnu.
+const STARTED_STATES = new Set(['LIVE', 'CRIT', 'FINAL', 'OFF'])
+const NOT_STARTED_STATES = new Set(['FUT', 'PRE'])
+function isStarted(g: Game, nowMs: number): boolean {
+  if (STARTED_STATES.has(g.gameState)) return true
+  if (NOT_STARTED_STATES.has(g.gameState)) return false
+  return !!g.startTimeUTC && new Date(g.startTimeUTC).getTime() <= nowMs
+}
+
+function fmtDay(isoDate: string) {
+  return new Date(isoDate + 'T12:00:00Z').toLocaleDateString('fr-CA', { timeZone: 'UTC', day: 'numeric', month: 'short' })
+}
+
+function plural(n: number, word: string) {
+  return `${n} ${word}${n > 1 ? 's' : ''}`
+}
+
+// Effet d'un changement fait maintenant (David, 2026-12-11) : un actif désactivé rate ses matchs
+// jusqu'à la fin du délai de réactivation ; un réserviste ou une recrue activé joue à partir du
+// jour d'effet, ou de la fin de son propre délai s'il a été désactivé récemment. Exceptions au
+// délai (annulation le jour même, échange un pour un, ballotage) non montrées.
+type ChangeImpact = { blockedFrom: string; blockedUntil: string; text: string; kind: 'deactivate' | 'activate' }
+
+function changeImpact(
+  p: OrgPlayer, teamGames: Record<string, Game> | undefined, horizonDays: string[],
+  today: string, nowMs: number, delai: number,
+): ChangeImpact | null {
+  const todayGame = teamGames?.[today]
+  const effective = todayGame && isStarted(todayGame, nowMs) ? addDays(today, 1) : today
+  const gamesBetween = (from: string, until: string | null) =>
+    horizonDays.filter(d => d >= from && (until === null || d < until) && teamGames?.[d]).length
+
+  if (p.playerType === 'actif') {
+    if (delai <= 0) return null
+    const unlock = addDays(effective, delai)
+    const missed = gamesBetween(effective, unlock)
+    return {
+      kind: 'deactivate', blockedFrom: effective, blockedUntil: unlock,
+      text: `Si désactivé : rate ${plural(missed, 'match')}, activable le ${fmtDay(unlock)}`,
+    }
+  }
+  const unlock = p.lastDeactivatedAt && delai > 0 ? reactivationUnlockDay(p.lastDeactivatedAt, delai) : null
+  const locked = unlock !== null && unlock > effective
+  const start = locked ? unlock : effective
+  const plays = gamesBetween(start, null)
+  return {
+    kind: 'activate', blockedFrom: today, blockedUntil: locked ? unlock : today,
+    text: locked
+      ? `Activable le ${fmtDay(unlock)} : jouerait ${plural(plays, 'match')}`
+      : `Si activé : joue ${plural(plays, 'match')}`,
+  }
+}
+
 function gameTitle(day: string, teamCode: string, game: Game | undefined): string {
   if (!game) return `${fmtDayLong(day)} — pas de match`
   const opp = game.homeAbbrev === teamCode ? `vs ${game.awayAbbrev}` : `@ ${game.homeAbbrev}`
@@ -72,10 +127,14 @@ export default function UpcomingGamesAnalysis({
   allOrgPlayers,
   schedule7,
   today,
+  nowMs,
+  delaiReactivationJours,
 }: {
   allOrgPlayers: OrgPlayer[]
   schedule7: DaySchedule[]
   today: string
+  nowMs: number
+  delaiReactivationJours: number
 }) {
   const [horizon, setHorizon] = useState(7)
   // « Tous » = actifs + réservistes ; les recrues de banque restent dans leur propre filtre
@@ -124,9 +183,13 @@ export default function UpcomingGamesAnalysis({
         ? p.playerType === 'actif' || p.playerType === 'reserviste'
         : p.playerType === typeFilter)
       .filter(p => positionFilter === 'all' || getPlayerBucket(p.position) === positionFilter)
-      .map(p => ({ ...p, games: gamesPerTeam[p.teamCode] ?? 0 }))
+      .map(p => ({
+        ...p,
+        games: gamesPerTeam[p.teamCode] ?? 0,
+        impact: changeImpact(p, gameByTeamDay[p.teamCode], horizonDays, today, nowMs, delaiReactivationJours),
+      }))
       .sort((a, b) => b.games - a.games || a.name.localeCompare(b.name))
-  }, [allOrgPlayers, gamesPerTeam, typeFilter, positionFilter])
+  }, [allOrgPlayers, gamesPerTeam, typeFilter, positionFilter, gameByTeamDay, horizonDays, today, nowMs, delaiReactivationJours])
 
   const btnClass = (active: boolean) =>
     `px-3 py-1.5 text-sm font-medium rounded border transition-colors ${
@@ -205,20 +268,32 @@ export default function UpcomingGamesAnalysis({
               <div className="flex gap-0.5 mt-1" aria-label="Jours de match">
                 {horizonDays.map(day => {
                   const game = gameByTeamDay[p.teamCode]?.[day]
+                  const blocked = !!p.impact && day >= p.impact.blockedFrom && day < p.impact.blockedUntil
+                  const deactBlocked = blocked && p.impact?.kind === 'deactivate'
+                  const actBlocked = blocked && p.impact?.kind === 'activate'
+                  const title = gameTitle(day, p.teamCode, game)
+                    + (deactBlocked ? ' (raté si désactivé aujourd’hui)' : actBlocked ? ' (pas encore activable)' : '')
                   return (
                     <span
                       key={day}
-                      title={gameTitle(day, p.teamCode, game)}
-                      aria-label={gameTitle(day, p.teamCode, game)}
+                      title={title}
+                      aria-label={title}
                       className={`w-4 h-4 rounded-sm text-[9px] leading-4 text-center font-semibold cursor-help ${
-                        game ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-400'
-                      }`}
+                        actBlocked
+                          ? `line-through ${game ? 'bg-blue-200 text-blue-800' : 'bg-gray-100 text-gray-300'}`
+                          : game ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-400'
+                      } ${deactBlocked ? 'ring-2 ring-inset ring-red-500' : ''}`}
                     >
                       {DAY_INITIAL[weekdayIndex(day)]}
                     </span>
                   )
                 })}
               </div>
+              {p.impact && (
+                <div className={`text-[10px] leading-tight mt-1 ${p.impact.kind === 'deactivate' ? 'text-red-600' : 'text-emerald-700'}`}>
+                  {p.impact.text}
+                </div>
+              )}
             </div>
             <div className={`text-xl font-bold tabular-nums leading-none ${
               p.games >= 5 ? 'text-green-600' :

@@ -370,6 +370,10 @@ export default async function PoolerPage({
   // déplacé ici : combien de matchs pour les joueurs de CET alignement (pas juste le sien),
   // dans les prochains jours.
   const today = todayET()
+  // Heure du serveur, passée au composant : même calcul « match commencé » au rendu serveur et
+  // au navigateur (cases de Prochains matchs).
+  // eslint-disable-next-line react-hooks/purity
+  const nowMs = Date.now()
   const [schedule7, allOrgPlayers] = await Promise.all([
     fetchSchedule7(today),
     saison ? fetchOrgPlayersForPooler(supabase, id, saison.id) : Promise.resolve([]),
@@ -669,6 +673,8 @@ export default async function PoolerPage({
         allOrgPlayers={allOrgPlayers}
         schedule7={schedule7}
         today={today}
+        nowMs={nowMs}
+        delaiReactivationJours={Number(saison?.delai_reactivation_jours ?? 3)}
         injuriesByNhlId={injuriesByNhlId}
         ahlByNhlId={ahlByNhlId}
         scratchByNhlId={scratchByNhlId}

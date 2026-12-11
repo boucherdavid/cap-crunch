@@ -33,6 +33,12 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Demande de David : voir si les matchs d'un joueur sont groupés au début de l'horizon ou étalés. Une case par jour de l'horizon sous le nom (initiale du jour, bleue = match), infobulle adversaire + heure (ET).
 - Aucune nouvelle lecture : même horaire `schedule7` déjà chargé.
 - `/aide` : ajout des cases, et code couleur corrigé (le texte disait vert ≥ 4 / bleu ≥ 2, le code fait ≥ 5 / ≥ 3).
+- Commit : `9617ef6` — promu en prod le 2026-12-11 après validation de David.
+
+**[Feat] — Prochains matchs : effet d'une activation ou d'une désactivation** (`app/components/UpcomingGamesAnalysis.tsx`, `app/lib/nhlWeeklySchedule.ts`, `app/app/poolers/[id]/page.tsx`, `PoolerPageTabs.tsx`, `aide/AideTabs.tsx`) :
+- Demande de David : aider la décision avec le délai de réactivation (3 jours en 2026-27). Actif : cases du délai encadrées de rouge, « Si désactivé : rate N matchs, activable le X ». Réserviste et recrue (ajoutée à la demande de David — certaines jouent) : « Si activé : joue N matchs », ou « Activable le X : jouerait N matchs » avec cases barrées si désactivé récemment.
+- Jour d'effet = demain si le match de son équipe est commencé (même règle que `computeBatchEffectiveDate`, heure du serveur passée en prop) ; déblocage = `reactivationUnlockDay()`. Exceptions au délai non montrées.
+- `fetchOrgPlayersForPooler` lit la dernière désactivation (`REACTIVATION_DELAY_FILTER`) des réservistes et recrues : une lecture bornée par pooler + saison (index). Aucun appel LNH de plus.
 
 ### 2026-12-07
 

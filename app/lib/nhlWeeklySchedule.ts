@@ -7,6 +7,7 @@
  */
 
 import { createClient } from '@/lib/supabase/server'
+import { REACTIVATION_DELAY_FILTER } from '@/lib/gameDayLock'
 
 export type Game = {
   id: number
@@ -27,6 +28,9 @@ export type OrgPlayer = {
   position: string
   teamCode: string
   playerType: 'actif' | 'reserviste' | 'recrue'
+  // Dernière désactivation (réserve, LTIR, remise en banque) — délai de réactivation, réservistes
+  // et recrues seulement (David, 2026-12-11).
+  lastDeactivatedAt: string | null
 }
 
 export function todayET(): string {
@@ -104,11 +108,29 @@ export async function fetchOrgPlayersForPooler(
 ): Promise<OrgPlayer[]> {
   const { data } = await supabase
     .from('pooler_rosters')
-    .select('player_type, players (first_name, last_name, position, teams (code))')
+    .select('player_id, player_type, players (first_name, last_name, position, teams (code))')
     .eq('pooler_id', poolerId)
     .eq('pool_season_id', activeSeasonId)
     .in('player_type', ['actif', 'reserviste', 'recrue'])
     .eq('is_active', true)
+
+  // Dernière désactivation des réservistes et recrues : même filtre que le délai de réactivation
+  // de Gestion d'effectifs (REACTIVATION_DELAY_FILTER). Lecture bornée par pooler et saison (index).
+  const benchIds = (data ?? []).filter(r => r.player_type !== 'actif').map(r => r.player_id as number)
+  const lastDeact = new Map<number, string>()
+  if (benchIds.length > 0) {
+    const { data: events } = await supabase
+      .from('roster_change_log')
+      .select('player_id, changed_at')
+      .eq('pooler_id', poolerId)
+      .eq('pool_season_id', activeSeasonId)
+      .in('player_id', benchIds)
+      .or(REACTIVATION_DELAY_FILTER)
+      .order('changed_at', { ascending: false })
+    for (const e of events ?? []) {
+      if (!lastDeact.has(e.player_id as number)) lastDeact.set(e.player_id as number, e.changed_at as string)
+    }
+  }
 
   return (data ?? []).flatMap(r => {
     const p = r.players as unknown as {
@@ -121,6 +143,7 @@ export async function fetchOrgPlayersForPooler(
       position: p.position ?? '',
       teamCode: p.teams.code,
       playerType: r.player_type as 'actif' | 'reserviste' | 'recrue',
+      lastDeactivatedAt: r.player_type === 'actif' ? null : lastDeact.get(r.player_id as number) ?? null,
     }]
   })
 }

@@ -326,6 +326,8 @@ export default function PoolerPageTabs({
   allOrgPlayers,
   schedule7,
   today,
+  nowMs,
+  delaiReactivationJours,
   injuriesByNhlId,
   ahlByNhlId,
   scratchByNhlId,
@@ -339,6 +341,8 @@ export default function PoolerPageTabs({
   allOrgPlayers: OrgPlayer[]
   schedule7: DaySchedule[]
   today: string
+  nowMs: number
+  delaiReactivationJours: number
   injuriesByNhlId?: Map<number, InjuryInfo>
   ahlByNhlId?: Map<number, AhlInfo>
   scratchByNhlId?: Map<number, ScratchInfo>
@@ -411,7 +415,7 @@ export default function PoolerPageTabs({
       {tab === 'recrues' && recruesContent}
 
       {tab === 'prochains-matchs' && (
-        <UpcomingGamesAnalysis allOrgPlayers={allOrgPlayers} schedule7={schedule7} today={today} />
+        <UpcomingGamesAnalysis allOrgPlayers={allOrgPlayers} schedule7={schedule7} today={today} nowMs={nowMs} delaiReactivationJours={delaiReactivationJours} />
       )}
 
       {tab === 'alignement' && (
