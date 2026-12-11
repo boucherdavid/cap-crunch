@@ -7,7 +7,7 @@
  */
 
 import { createClient } from '@/lib/supabase/server'
-import { REACTIVATION_DELAY_FILTER } from '@/lib/gameDayLock'
+import { REACTIVATION_DELAY_FILTER } from '@/lib/reactivationDelay'
 
 export type Game = {
   id: number

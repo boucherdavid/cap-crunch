@@ -29,3 +29,9 @@ export function formatUnlockDay(deactivatedAt: string, delaiJours: number): stri
   return new Date(reactivationUnlockDay(deactivatedAt, delaiJours) + 'T12:00:00Z')
     .toLocaleDateString('fr-CA', { timeZone: 'America/Toronto', day: 'numeric', month: 'short' })
 }
+
+// Désactivations qui déclenchent le délai de réactivation (filtre PostgREST `.or()` sur
+// roster_change_log) : mise en réserve, mise sur LTIR, et remise en banque de recrues (David,
+// 2026-10-16 — sans elle, banque puis réactivation contournait le délai).
+export const REACTIVATION_DELAY_FILTER =
+  'change_type.in.(deactivation,ltir),and(change_type.eq.changement_type,new_type.eq.recrue)'

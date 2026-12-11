@@ -135,11 +135,8 @@ export async function computeBatchEffectiveDate(playerIds: number[]): Promise<Ba
   }
 }
 
-// Désactivations qui déclenchent le délai de réactivation (filtre PostgREST `.or()` sur
-// roster_change_log) : mise en réserve, mise sur LTIR, et remise en banque de recrues (David,
-// 2026-10-16 — sans elle, banque puis réactivation contournait le délai).
-export const REACTIVATION_DELAY_FILTER =
-  'change_type.in.(deactivation,ltir),and(change_type.eq.changement_type,new_type.eq.recrue)'
+// Défini dans reactivationDelay.ts (sans dépendance serveur, importable côté navigateur).
+export { REACTIVATION_DELAY_FILTER } from './reactivationDelay'
 
 // Annulation le jour même d'une mise en réserve ou d'une remise en banque (David, 2026-10-12,
 // banque ajoutée le 2026-10-16) — un joueur envoyé en réserve ou en banque aujourd'hui (heure de

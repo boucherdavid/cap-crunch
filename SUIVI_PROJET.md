@@ -38,6 +38,7 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 **[Feat] — Prochains matchs : effet d'une activation ou d'une désactivation** (`app/components/UpcomingGamesAnalysis.tsx`, `app/lib/nhlWeeklySchedule.ts`, `app/app/poolers/[id]/page.tsx`, `PoolerPageTabs.tsx`, `aide/AideTabs.tsx`) :
 - Demande de David : aider la décision avec le délai de réactivation (3 jours en 2026-27). Actif : cases du délai encadrées de rouge, « Si désactivé : rate N matchs, activable le X ». Réserviste et recrue (ajoutée à la demande de David — certaines jouent) : « Si activé : joue N matchs », ou « Activable le X : jouerait N matchs » avec cases barrées si désactivé récemment.
 - Jour d'effet = demain si le match de son équipe est commencé (même règle que `computeBatchEffectiveDate`, heure du serveur passée en prop) ; déblocage = `reactivationUnlockDay()`. Exceptions au délai non montrées.
+- Build Vercel cassé au premier envoi (`923732b`) : `nhlWeeklySchedule.ts` (importé par des composants client) importait `REACTIVATION_DELAY_FILTER` de `gameDayLock.ts`, qui dépend de `supabase/server` (`next/headers`). Constante déplacée dans `reactivationDelay.ts` (pur), réexportée par `gameDayLock.ts`. Leçon : `next build` avant de pousser quand un fichier partagé client/serveur change d'imports.
 - `fetchOrgPlayersForPooler` lit la dernière désactivation (`REACTIVATION_DELAY_FILTER`) des réservistes et recrues : une lecture bornée par pooler + saison (index). Aucun appel LNH de plus.
 
 ### 2026-12-07
