@@ -411,7 +411,7 @@ const SECTIONS: Section[] = [
     id: 'guide-simulation',
     tab: 'guide',
     title: 'Simulation',
-    keywords: 'simulation bac a sable transaction echange test scenario sauvegarder ir ltir actif reserviste agent libre recrue toute la saison points debut de saison comparer date',
+    keywords: 'simulation bac a sable transaction echange test scenario sauvegarder ir ltir actif reserviste agent libre recrue toute la saison points debut de saison comparer date prochaine saison suivante salaires planifier',
     href: '/simulation',
     screenshot: '/guide/simulation.png',
     content: (
@@ -426,6 +426,7 @@ const SECTIONS: Section[] = [
           <li>• Chaque joueur ajouté a un statut à choisir : <strong>Actif / Réserviste / IR</strong>.</li>
           <li>• <strong>Alignement de départ et alignement simulé</strong> : choisis la date de ton alignement de départ (par défaut, le début de la saison), puis le point de départ de ton alignement simulé : ton alignement de départ, ton alignement actuel ou un alignement vide.</li>
           <li>• <strong>Points depuis le début de la saison</strong> : chaque joueur affiche ses points de la saison (tous ses matchs, selon le pointage du pool). Trois totaux côte à côte : ton alignement de départ, ton alignement simulé et ton alignement actuel, avec l'écart de chacun par rapport à l'actuel — par exemple, ton alignement du début de saison gardé tel quel, comparé à ton alignement d'aujourd'hui. Tes points réels au classement sont rappelés en dessous. Les réservistes, les joueurs sur IR et la banque de recrues ne comptent pas.</li>
+          <li>• <strong>Salaires de la saison</strong> : choisis la saison actuelle ou la suivante, en haut de la page, pour planifier. En saison suivante, les salaires sont ceux des contrats déjà signés et le plafond est le plafond projeté. Un joueur sans contrat compte 0 $ et porte la mention « à signer ». Un joueur sur IR y reste tant que tu ne changes pas son statut. Le choix vaut aussi pour l&apos;onglet Transaction et il est gardé dans tes scénarios.</li>
           <li>• Un joueur encore protégé comme recrue (ou un agent libre sous contrat d&apos;entrée) a aussi l&apos;option <strong>Rec.</strong> : il retourne dans ta banque de recrues et sort de ta masse salariale.</li>
           <li>• <strong>Scénarios sauvegardés</strong> : donne un nom à ta simulation pour la retrouver plus tard — plusieurs scénarios peuvent être gardés en parallèle. Tes scénarios sont <strong>privés</strong> : personne d&apos;autre, administrateur compris, ne peut les voir.</li>
         </ul>

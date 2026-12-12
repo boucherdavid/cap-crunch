@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { searchSimulationPlayersAction, type SimulationPlayerResult } from './actions'
-import { groupSimEntries, type PlayerType, type RecrueOption, type SimEntry, type SimState } from './useSimState'
+import { groupSimEntries, unsignedLabel, type PlayerType, type RecrueOption, type SimEntry, type SimState } from './useSimState'
 
 // Version téléphone de la simulation (David, 2026-10-09) : l'essentiel pour répondre à « est-ce
 // que ça entre sous le plafond si je fais ça ? » — son alignement, un menu par joueur, l'ajout
@@ -30,13 +30,15 @@ function remove(state: SimState, e: SimEntry) {
 }
 
 export default function SimMobile({
-  poolCap, state, recruePlayers, saisonId, forPoolerId,
+  poolCap, state, recruePlayers, saisonId, forPoolerId, nextSeason,
 }: {
   poolCap: number
   state: SimState
   recruePlayers: RecrueOption[]
   saisonId: number
   forPoolerId?: string
+  // Saison suivante (ex. « 2027-28 ») quand ses salaires sont affichés.
+  nextSeason?: string
 }) {
   const [selectedRecrueId, setSelectedRecrueId] = useState('')
   const [query, setQuery] = useState('')
@@ -51,13 +53,13 @@ export default function SimMobile({
     if (q.length < 2) return
     const timer = setTimeout(async () => {
       setSearching(true)
-      const res = await searchSimulationPlayersAction(saisonId, { query: q, forPoolerId }).catch(() => null)
+      const res = await searchSimulationPlayersAction(saisonId, { query: q, forPoolerId, nextSeason: !!nextSeason }).catch(() => null)
       if (seq !== searchSeq.current) return
       setSearching(false)
       if (res) setResults(res.players ?? [])
     }, 300)
     return () => clearTimeout(timer)
-  }, [query, saisonId, forPoolerId])
+  }, [query, saisonId, forPoolerId, nextSeason])
 
   // Sous 2 caractères, rien n'est cherché : on n'affiche pas les résultats de la frappe d'avant.
   const canSearch = query.trim().length >= 2
@@ -73,7 +75,9 @@ export default function SimMobile({
       ? { text: `Manque ${missing} poste${missing > 1 ? 's' : ''}`, cls: 'bg-amber-100 text-amber-800' }
       : over > 0
         ? { text: `${over} actif${over > 1 ? 's' : ''} en trop`, cls: 'bg-amber-100 text-amber-800' }
-        : { text: 'Conforme', cls: 'bg-emerald-100 text-emerald-700' }
+        : state.unsignedCount > 0
+          ? { text: `${state.unsignedCount} à signer`, cls: 'bg-amber-100 text-amber-800' }
+          : { text: 'Conforme', cls: 'bg-emerald-100 text-emerald-700' }
 
   const kept = state.entries.filter(e => !e.removedFlag)
   const removed = state.entries.filter(e => e.removedFlag)
@@ -107,7 +111,7 @@ export default function SimMobile({
                       {e.playerName}
                     </p>
                     <p className="text-[11px] text-gray-400">
-                      {e.position ?? DASH} · {e.capNumber > 0 ? fmt(e.capNumber) : DASH}
+                      {e.position ?? DASH} · {e.capNumber > 0 ? fmt(e.capNumber) : e.unsigned ? <span className="text-amber-600">{unsignedLabel(e.next.status)}</span> : DASH}
                       {e.kind === 'recrue' && <span className="text-emerald-600"> · recrue activée</span>}
                       {e.kind === 'fa' && <span className="text-emerald-600"> · ajouté</span>}
                       {e.kind === 'fa' && e.ownerName && <span className="text-amber-600"> · {e.ownerName}</span>}
@@ -189,7 +193,7 @@ export default function SimMobile({
                   onClick={() => {
                     state.addFA({
                       id: p.id, first_name: p.first_name, last_name: p.last_name,
-                      position: p.position, cap_number: p.cap_number, ownerName: p.owner_name, bankEligible: p.is_elc,
+                      position: p.position, cap_number: p.cap_number, ownerName: p.owner_name, bankEligible: p.is_elc, next: p.next,
                     })
                     setQuery(''); setResults([])
                   }}
@@ -199,7 +203,7 @@ export default function SimMobile({
                     <span className="block text-sm text-gray-800 leading-tight">{p.last_name}, {p.first_name}</span>
                     <span className="block text-[11px] text-gray-400">
                       {p.position ?? DASH}{p.team_code ? ` · ${p.team_code}` : ''}
-                      {p.cap_number > 0 ? ` · ${fmt(p.cap_number)}` : ''}
+                      {(nextSeason ? p.next.cap : p.cap_number) > 0 ? ` · ${fmt(nextSeason ? p.next.cap : p.cap_number)}` : ''}
                       {p.owner_name && <span className="text-amber-600"> · {p.owner_name}</span>}
                     </span>
                   </span>
@@ -211,6 +215,7 @@ export default function SimMobile({
         )}
         <p className="text-[11px] text-gray-400 mt-2">
           Un joueur déjà pris par un autre pooler apparaît avec son nom en orange : il n&apos;est pas réellement disponible.
+          {nextSeason && <> Seuls les joueurs déjà sous contrat pour {nextSeason} sont proposés.</>}
         </p>
       </div>
 

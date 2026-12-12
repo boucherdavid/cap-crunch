@@ -8,9 +8,10 @@ import {
   type SimRosterEntry, type ScenarioData, type SimBase,
 } from './actions'
 import { listTeamsAction } from '../repechage-agents-libres/actions'
-import { useSimState, groupRosterEntries, type RecrueOption, type SimEntry } from './useSimState'
+import { useSimState, groupRosterEntries, rosterForNext, recruesForNext, unsignedLabel, type RecrueOption, type SimEntry } from './useSimState'
 import SimPanel from './SimPanel'
 import SimMobile from './SimMobile'
+import { nextSeasonOf } from '@/lib/capUtils'
 import WatchlistPanel from '@/components/WatchlistPanel'
 
 const fmt = (n: number) =>
@@ -28,7 +29,7 @@ export type PointsById = Record<number, { points: number; games: number }>
 // toggle ni bouton, affiché à côté du panneau simulé (onglet "Mon alignement" seulement) pour
 // comparer d'un coup d'œil sans avoir à se souvenir de l'état de départ derrière les lignes
 // biffées du panneau simulé.
-function CurrentRosterColumn({ roster, title, points }: { roster: SimRosterEntry[]; title: string; points: PointsById }) {
+function CurrentRosterColumn({ roster, title, points, nextView }: { roster: SimRosterEntry[]; title: string; points: PointsById; nextView: boolean }) {
   return (
     <div>
       <h3 className="font-semibold text-gray-800 mb-3">{title}</h3>
@@ -45,7 +46,9 @@ function CurrentRosterColumn({ roster, title, points }: { roster: SimRosterEntry
                     <span className="text-xs text-gray-400 w-12 text-right" title="Points cette saison, tous ses matchs">
                       {points[e.player_id] ? `${fmtPts(points[e.player_id].points)} pts` : ''}
                     </span>
-                    <span className="text-gray-500">{e.cap_number > 0 ? fmt(e.cap_number) : DASH}</span>
+                    <span className="text-gray-500">
+                      {e.cap_number > 0 ? fmt(e.cap_number) : nextView ? <span className="text-xs text-amber-600">{unsignedLabel(e.next.status)}</span> : DASH}
+                    </span>
                   </span>
                 </div>
               ))}
@@ -67,7 +70,8 @@ function sendEntry(entry: SimEntry, from: ReturnType<typeof useSimState>, to: Re
   from.toggleRemove(entry.playerId)
   to.addFA({
     id: entry.playerId, first_name: entry.firstName, last_name: entry.lastName,
-    position: entry.position, cap_number: entry.capNumber, ownerName: fromLabel, bankEligible: entry.bankEligible,
+    position: entry.position, cap_number: entry.currentCap, ownerName: fromLabel, bankEligible: entry.currentBankEligible,
+    next: entry.next,
   })
 }
 
@@ -98,7 +102,11 @@ export default function SimulationTool({
   const [currentRoster, setCurrentRoster] = useState<SimRosterEntry[]>([])
   const [myRecrue, setMyRecrue] = useState<RecrueOption[]>([])
   const [poolCap, setPoolCap] = useState(0)
+  const [nextPoolCap, setNextPoolCap] = useState<number | null>(null)
   const [teams, setTeams] = useState<{ code: string; name: string }[]>([])
+  // Salaires et plafond de la saison suivante, pour planifier (David, 2026-12-12).
+  const nextSeason = nextSeasonOf(season)
+  const [nextView, setNextView] = useState(false)
 
 
   // Pooler dont l'alignement est simulé : soi-même, ou un autre pooler choisi par l'admin.
@@ -120,7 +128,7 @@ export default function SimulationTool({
     () => (simFrom === 'empty' ? [] : simFrom === 'depart' ? departRoster : currentRoster),
     [simFrom, departRoster, currentRoster],
   )
-  const myState = useSimState(myRoster, myRecrue)
+  const myState = useSimState(myRoster, myRecrue, nextView)
 
   useEffect(() => {
     setLoading(true)
@@ -135,6 +143,7 @@ export default function SimulationTool({
       } else {
         setCurrentRoster(rosterRes.roster)
         setPoolCap(rosterRes.poolCap ?? 0)
+        setNextPoolCap(rosterRes.nextPoolCap ?? null)
       }
       setMyRecrue(recrueRes.players)
       setTeams(teamsRes.teams)
@@ -191,7 +200,7 @@ export default function SimulationTool({
     setPreloadDone(true)
     loadPlayerByIdAction(saisonId, preloadPlayerId).then(res => {
       const p = res.player
-      if (p) myState.addFA({ id: p.id, first_name: p.first_name, last_name: p.last_name, position: p.position, cap_number: p.cap_number, ownerName: p.owner_name, bankEligible: p.is_elc })
+      if (p) myState.addFA({ id: p.id, first_name: p.first_name, last_name: p.last_name, position: p.position, cap_number: p.cap_number, ownerName: p.owner_name, bankEligible: p.is_elc, next: p.next })
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, preloadDone, preloadPlayerId, saisonId])
@@ -199,7 +208,7 @@ export default function SimulationTool({
   const handleSimulateFromList = (playerId: number) => {
     loadPlayerByIdAction(saisonId, playerId).then(res => {
       const p = res.player
-      if (p) myState.addFA({ id: p.id, first_name: p.first_name, last_name: p.last_name, position: p.position, cap_number: p.cap_number, ownerName: p.owner_name, bankEligible: p.is_elc })
+      if (p) myState.addFA({ id: p.id, first_name: p.first_name, last_name: p.last_name, position: p.position, cap_number: p.cap_number, ownerName: p.owner_name, bankEligible: p.is_elc, next: p.next })
     })
   }
 
@@ -231,6 +240,7 @@ export default function SimulationTool({
     } else {
       myState.restore({ ...res.data, currentTypeOverrides: res.data.currentTypeOverrides ?? [] })
     }
+    if (res.data.salarySeason) setNextView(res.data.salarySeason === nextSeason)
     setActiveScenarioId(id)
     setSaveAsName(scenarios.find(s => s.id === id)?.name ?? '')
   }
@@ -245,6 +255,7 @@ export default function SimulationTool({
       currentTypeOverrides: Array.from(myState.currentTypeOverrides.entries()).map(([playerId, playerType]) => ({ playerId, playerType })),
       base,
       departDate,
+      salarySeason: nextView ? nextSeason : season,
     }
     const res = await saveScenarioAction(saisonId, saveAsName, data)
     setScenarioBusy(false)
@@ -273,7 +284,7 @@ export default function SimulationTool({
   const [otherRecrue, setOtherRecrue] = useState<RecrueOption[]>([])
   const [otherPoolCap, setOtherPoolCap] = useState(0)
 
-  const otherState = useSimState(otherRoster, otherRecrue)
+  const otherState = useSimState(otherRoster, otherRecrue, nextView)
 
   useEffect(() => {
     listOtherPoolersAction().then(res => setOtherPoolers(res.poolers))
@@ -367,6 +378,38 @@ export default function SimulationTool({
       <span className="text-xs text-gray-400">Admin seulement</span>
     </div>
   )
+
+  const seasonPicker = (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold text-gray-700">Salaires de la saison</span>
+        <span className="inline-flex rounded-lg border overflow-hidden text-sm">
+          {[false, true].map(isNext => (
+            <button
+              key={String(isNext)}
+              onClick={() => setNextView(isNext)}
+              aria-pressed={nextView === isNext}
+              className={`px-3 py-1.5 font-medium ${isNext ? 'border-l' : ''} ${nextView === isNext ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+            >
+              {isNext ? nextSeason : season}
+            </button>
+          ))}
+        </span>
+      </div>
+      {nextView && (
+        <p className="text-xs text-gray-500 mt-1.5">
+          Contrats déjà signés pour {nextSeason} et {nextPoolCap !== null
+            ? <>plafond projeté de {fmt(nextPoolCap)}</>
+            : <>plafond de {season} (celui de {nextSeason} n&apos;est pas encore connu)</>}. Un joueur sans contrat compte 0 $.
+          Les joueurs sur LTIR y restent : change leur statut pour les compter. Les points sont ceux de {season}.
+        </p>
+      )}
+    </div>
+  )
+  const shownCap = nextView ? nextPoolCap ?? poolCap : poolCap
+  const shownOtherCap = nextView ? nextPoolCap ?? otherPoolCap : otherPoolCap
+  const shownRecrue = nextView ? recruesForNext(myRecrue) : myRecrue
+  const shownOtherRecrue = nextView ? recruesForNext(otherRecrue) : otherRecrue
 
   const activePoints = (ids: number[]) => ids.reduce((sum, id) => sum + (pointsById[id]?.points ?? 0), 0)
   const departActiveIds = departRoster.filter(e => e.player_type === 'actif').map(e => e.player_id)
@@ -522,11 +565,13 @@ export default function SimulationTool({
         </div>
       )}
 
+      {seasonPicker}
+
       {/* Téléphone : version simplifiée (voir SimMobile.tsx), même état que la version complète. */}
       {tab === 'moi' && baseCard}
 
       <div className="md:hidden">
-        <SimMobile poolCap={poolCap} state={myState} recruePlayers={myRecrue} saisonId={saisonId} forPoolerId={subjectId} />
+        <SimMobile poolCap={shownCap} nextSeason={nextView ? nextSeason : undefined} state={myState} recruePlayers={shownRecrue} saisonId={saisonId} forPoolerId={subjectId} />
         {!isOtherSubject && <div className="mt-4">{scenarioCard}</div>}
       </div>
 
@@ -549,8 +594,8 @@ export default function SimulationTool({
             {/* Colonne "Alignement actuel" en lecture seule à gauche (David, 2026-09-21) — pour
                 comparer sans se souvenir de l'état de départ derrière les lignes biffées. */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <CurrentRosterColumn roster={myRoster} title={baseLabel} points={pointsById} />
-              <SimPanel title="Alignement simulé" poolCap={poolCap} state={myState} recruePlayers={myRecrue} teams={teams} saisonId={saisonId} forPoolerId={subjectId} points={pointsById} />
+              <CurrentRosterColumn roster={nextView ? rosterForNext(myRoster) : myRoster} title={baseLabel} points={pointsById} nextView={nextView} />
+              <SimPanel title="Alignement simulé" poolCap={shownCap} nextSeason={nextView ? nextSeason : undefined} state={myState} recruePlayers={shownRecrue} teams={teams} saisonId={saisonId} forPoolerId={subjectId} points={pointsById} />
             </div>
           </div>
 
@@ -577,13 +622,13 @@ export default function SimulationTool({
           {otherId && !otherLoading && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <SimPanel
-                title={subjectName} poolCap={poolCap} state={myState} recruePlayers={myRecrue} teams={teams} saisonId={saisonId}
+                title={subjectName} poolCap={shownCap} nextSeason={nextView ? nextSeason : undefined} state={myState} recruePlayers={shownRecrue} teams={teams} saisonId={saisonId}
                 forPoolerId={subjectId} points={pointsById}
                 onSend={e => sendEntry(e, myState, otherState, subjectName)}
                 sendLabel={`Envoyer à ${otherName}`}
               />
               <SimPanel
-                title={otherName} poolCap={otherPoolCap} state={otherState} recruePlayers={otherRecrue} teams={teams} saisonId={saisonId}
+                title={otherName} poolCap={shownOtherCap} nextSeason={nextView ? nextSeason : undefined} state={otherState} recruePlayers={shownOtherRecrue} teams={teams} saisonId={saisonId}
                 forPoolerId={subjectId} points={pointsById}
                 onSend={e => sendEntry(e, otherState, myState, otherName)}
                 sendLabel={`Envoyer à ${subjectName}`}

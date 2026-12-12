@@ -451,6 +451,13 @@ simulé et alignement actuel (toujours chargé, référence fixe), écart de cha
 points réels (`getStandings()`) rappelés dessous. Réservistes, LTIR et banque ne comptent pas. Limite : un
 mouvement de pré-saison jamais journalisé fausse l'alignement reconstruit, comme dans le classement.
 
+**Salaires de la saison suivante** (David, 2026-12-12) : sélecteur en haut de `/simulation` (deux onglets,
+gardé dans les scénarios) — contrats **déjà signés** seulement (`getSignedCap()`, jamais d'estimé :
+sans contrat = 0 $, « RFA à signer »), plafond projeté (`projectedPoolCap()`, `lib/capUtils.ts` ; plafond
+actuel s'il n'est pas saisi), protection recrue de la saison suivante (`SimEntry.next`) ; LTIR y reste
+par défaut. Mêmes ajouts/retraits pour les deux saisons (`useSimState(…, nextView)`). `/poolers/[id]`, onglet
+Masse salariale : joueurs déjà signés par position pour la saison suivante.
+
 **Faits saillants de l'accueil** (David, 2026-10-13) : bandeau sous le logo (`HighlightsBanner`,
 `app/page.tsx`) — échanges, signatures (agent libre et remplaçant LTIR) et ballotage des 7 derniers
 jours, 4 au maximum ; mêmes icônes de couleur dans « Activité du pool ». Type de chaque ligne

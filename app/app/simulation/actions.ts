@@ -3,7 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
-import { getEffectiveCap } from '@/lib/capUtils'
+import { getEffectiveCap, getSignedCap, nextSeasonOf, projectedPoolCap, type UnsignedStatus } from '@/lib/capUtils'
 import { isRookieProtected } from '@/lib/rookieProtection'
 import { getStandings, seasonPointsByPlayer, statusAtFromEvents, type RosterEvent } from '@/lib/standings'
 
@@ -14,6 +14,10 @@ function posBucket(position: string | null): 'forward' | 'defense' | 'goalie' {
   return 'forward'
 }
 
+// Contrat de la saison suivante, chargé en même temps que celui de la saison actuelle : changer
+// de saison dans la simulation ne relit rien (David, 2026-12-12). Sans contrat signé : 0 $.
+export type NextSeasonInfo = { cap: number; status: UnsignedStatus; bankEligible: boolean }
+
 export type SimulationPlayerResult = {
   id: number
   first_name: string
@@ -21,6 +25,7 @@ export type SimulationPlayerResult = {
   position: string | null
   cap_number: number
   is_elc: boolean
+  next: NextSeasonInfo
   team_code: string | null
   // null = agent libre ; sinon le nom du pooler qui le possède actuellement.
   owner_name: string | null
@@ -40,6 +45,8 @@ export async function searchSimulationPlayersAction(
     // Admin qui simule pour un autre pooler (David, 2026-10-13) : exclut les joueurs de ce
     // pooler plutôt que les siens. Ignoré (retour à soi-même) si l'appelant n'est pas admin.
     forPoolerId?: string
+    // Salaires de la saison suivante : cherche les joueurs déjà sous contrat pour cette saison-là.
+    nextSeason?: boolean
   },
 ): Promise<{ players: SimulationPlayerResult[]; truncated: boolean }> {
   const supabase = await createClient()
@@ -68,6 +75,8 @@ export async function searchSimulationPlayersAction(
     ownerByPlayer.set(r.player_id, r.poolers?.name ?? '?')
   }
 
+  const next = nextSeasonOf(saison.season)
+  const searchSeason = opts.nextSeason ? next : saison.season
   const contractsSelect = 'player_contracts!inner (season, cap_number, contract_status, is_elc)'
   const teamsSelect = opts.teamCode ? 'teams!inner (code)' : 'teams (code)'
   const selectStr = `id, first_name, last_name, position, ${teamsSelect}, ${contractsSelect}`
@@ -77,7 +86,7 @@ export async function searchSimulationPlayersAction(
     const safeQ = q.replace(/[,()]/g, '')
     dbQuery = dbQuery.or(`first_name.ilike.%${safeQ}%,last_name.ilike.%${safeQ}%`)
   }
-  dbQuery = dbQuery.eq('player_contracts.season', saison.season)
+  dbQuery = dbQuery.eq('player_contracts.season', searchSeason)
   dbQuery = dbQuery.not('player_contracts.cap_number', 'is', null)
   if (opts.maxSalary != null) dbQuery = dbQuery.lte('player_contracts.cap_number', opts.maxSalary)
   if (opts.elcOnly) dbQuery = dbQuery.eq('player_contracts.is_elc', true)
@@ -88,9 +97,23 @@ export async function searchSimulationPlayersAction(
 
   const { data } = await dbQuery
   const truncated = (data ?? []).length >= limit
+  // Contrat de l'autre saison, pour les joueurs trouvés seulement : la jointure filtrée ci-dessus
+  // ne ramène que la saison cherchée.
+  const foundIds = ((data ?? []) as unknown as { id: number }[]).map(p => p.id)
+  const otherByPlayer = new Map<number, SimContract>()
+  if (foundIds.length > 0) {
+    const { data: others } = await supabase
+      .from('player_contracts')
+      .select('player_id, season, cap_number, contract_status, is_elc')
+      .in('player_id', foundIds)
+      .eq('season', opts.nextSeason ? saison.season : next)
+    for (const c of (others ?? []) as (SimContract & { player_id: number })[]) otherByPlayer.set(c.player_id, c)
+  }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const players: SimulationPlayerResult[] = ((data ?? []) as any[]).map(p => {
-    const contract = (p.player_contracts ?? []).find((c: { season: string }) => c.season === saison.season)
+    const other = otherByPlayer.get(p.id)
+    const contracts: SimContract[] = [...(p.player_contracts ?? []), ...(other ? [other] : [])]
+    const contract = contracts.find(c => c.season === saison.season)
     return {
       id: p.id,
       first_name: p.first_name,
@@ -99,6 +122,7 @@ export async function searchSimulationPlayersAction(
       team_code: p.teams?.code ?? null,
       cap_number: contract?.cap_number ?? 0,
       is_elc: contract?.is_elc ?? false,
+      next: nextInfoFreeAgent(contracts, next),
       owner_name: ownerByPlayer.get(p.id) ?? null,
     }
   })
@@ -110,11 +134,18 @@ export async function searchSimulationPlayersAction(
   filtered.sort((a, b) =>
     (a.owner_name ? 1 : 0) - (b.owner_name ? 1 : 0)
     || (a.team_code ?? '').localeCompare(b.team_code ?? '')
-    || b.cap_number - a.cap_number
+    || (opts.nextSeason ? b.next.cap - a.next.cap : b.cap_number - a.cap_number)
     || a.last_name.localeCompare(b.last_name),
   )
 
   return { players: filtered, truncated }
+}
+
+type SimContract = { season: string; cap_number: number | null; contract_status: string | null; is_elc: boolean | null }
+
+// Joueur ajouté (agent libre) : admissible à la banque s'il est sous ELC cette saison-là.
+function nextInfoFreeAgent(contracts: SimContract[], next: string): NextSeasonInfo {
+  return { ...getSignedCap(contracts, next), bankEligible: !!contracts.find(c => c.season === next)?.is_elc }
 }
 
 // Charge un seul joueur par id — utilisé pour pré-remplir la simulation depuis un lien externe
@@ -137,7 +168,8 @@ export async function loadPlayerByIdAction(saisonId: number, playerId: number): 
   if (!p) return { player: null }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const contract = ((p as any).player_contracts ?? []).find((c: { season: string }) => c.season === saison.season)
+  const contracts = ((p as any).player_contracts ?? []) as SimContract[]
+  const contract = contracts.find(c => c.season === saison.season)
   return {
     player: {
       id: p.id,
@@ -148,6 +180,7 @@ export async function loadPlayerByIdAction(saisonId: number, playerId: number): 
       team_code: (p as any).teams?.code ?? null,
       cap_number: contract?.cap_number ?? 0,
       is_elc: contract?.is_elc ?? false,
+      next: nextInfoFreeAgent(contracts, nextSeasonOf(saison.season)),
       owner_name: null,
     },
   }
@@ -165,6 +198,7 @@ export type SimRosterEntry = {
   isEstimatedCap: boolean
   // Encore protégé (règle du pool) : peut être remis en banque de recrues dans la simulation.
   bankEligible: boolean
+  next: NextSeasonInfo
 }
 
 // Version allégée de loadPresaisonDataAction (admin/presaison/actions.ts) — seulement
@@ -179,13 +213,15 @@ export async function loadRosterForSimulationAction(saisonId: number, poolerId: 
   error?: string
   roster?: SimRosterEntry[]
   poolCap?: number
+  // Plafond projeté de la saison suivante ; null s'il n'est pas encore connu.
+  nextPoolCap?: number | null
   season?: string
 }> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Non authentifié.' }
 
-  const { data: saison } = await supabase.from('pool_seasons').select('pool_cap, season').eq('id', saisonId).single()
+  const { data: saison } = await supabase.from('pool_seasons').select('pool_cap, season, next_nhl_cap, cap_multiplier').eq('id', saisonId).single()
   if (!saison) return { error: 'Saison introuvable.' }
 
   const { data: settings } = await supabase.from('app_settings').select('unsigned_player_cap_multiplier').eq('id', 1).maybeSingle()
@@ -202,7 +238,10 @@ export async function loadRosterForSimulationAction(saisonId: number, poolerId: 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const roster = ((rows ?? []) as any[]).map(r => toSimRosterEntry(r, r.player_type, saison.season, unsignedMultiplier))
 
-  return { roster, poolCap: saison.pool_cap, season: saison.season }
+  return {
+    roster, poolCap: saison.pool_cap, season: saison.season,
+    nextPoolCap: projectedPoolCap(saison.next_nhl_cap, saison.cap_multiplier),
+  }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -220,6 +259,18 @@ function toSimRosterEntry(r: any, playerType: string, season: string, unsignedMu
     cap_number: cap,
     isEstimatedCap: isEstimated,
     bankEligible: isRookieProtected(r.rookie_type ?? null, r.pool_draft_year ?? null, contracts, season),
+    next: nextInfoOwned(r, season),
+  }
+}
+
+// Joueur d'un alignement ou d'une banque : protection recrue évaluée pour la saison suivante.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function nextInfoOwned(r: any, season: string): NextSeasonInfo {
+  const contracts = r.players?.player_contracts ?? []
+  const next = nextSeasonOf(season)
+  return {
+    ...getSignedCap(contracts, next),
+    bankEligible: isRookieProtected(r.rookie_type ?? null, r.pool_draft_year ?? null, contracts, next),
   }
 }
 
@@ -314,7 +365,7 @@ export async function listOtherPoolersAction(): Promise<{ poolers: { id: string;
 // Transaction. Composition de banque déjà visible publiquement sur /poolers/[id], aucun souci
 // à la lire pour un autre pooler que soi-même.
 export async function loadRecrueBankForPoolerAction(saisonId: number, poolerId: string): Promise<{
-  players: { roster_id: number; player_id: number; name: string; position: string | null; cap_number: number }[]
+  players: { roster_id: number; player_id: number; name: string; position: string | null; cap_number: number; next?: NextSeasonInfo }[]
 }> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -322,7 +373,7 @@ export async function loadRecrueBankForPoolerAction(saisonId: number, poolerId: 
 
   const { data } = await supabase
     .from('pooler_rosters')
-    .select('id, player_id, players (first_name, last_name, position, player_contracts (season, cap_number, contract_status))')
+    .select('id, player_id, rookie_type, pool_draft_year, players (first_name, last_name, position, player_contracts (season, cap_number, contract_status, is_elc))')
     .eq('pooler_id', poolerId)
     .eq('pool_season_id', saisonId)
     .eq('player_type', 'recrue')
@@ -339,6 +390,7 @@ export async function loadRecrueBankForPoolerAction(saisonId: number, poolerId: 
       name: `${row.players?.last_name}, ${row.players?.first_name}`,
       position: row.players?.position ?? null,
       cap_number: row.players?.player_contracts?.find((c: any) => c.season === season)?.cap_number ?? 0,
+      next: season ? nextInfoOwned(row, season) : undefined,
     })),
   }
 }
@@ -353,6 +405,7 @@ export type ScenarioData = {
   added: {
     id: number; first_name: string; last_name: string; position: string | null; cap_number: number
     playerType: 'actif' | 'reserviste' | 'ltir' | 'recrue'; ownerName: string | null; bankEligible?: boolean
+    next?: NextSeasonInfo
   }[]
   addedRecrues: { id: number; playerType: 'actif' | 'reserviste' | 'ltir' | 'recrue' }[]
   // Statuts actif/réserviste/ltir choisis pour des joueurs déjà dans l'alignement (David,
@@ -363,6 +416,8 @@ export type ScenarioData = {
   base?: SimBase
   /** Date de l'alignement de départ (référence), gardée même si le simulé part de l'actuel. */
   departDate?: string
+  /** Saison des salaires affichés (David, 2026-12-12) — absente des anciens scénarios. */
+  salarySeason?: string
 }
 
 export type SimBase = { kind: 'current' } | { kind: 'date'; date: string } | { kind: 'empty' }
@@ -389,10 +444,29 @@ export async function loadScenarioAction(scenarioId: number): Promise<{ error?: 
   if (!user) return { error: 'Non authentifié.' }
 
   const admin = createAdminClient()
-  const { data: row } = await admin.from('simulation_scenarios').select('pooler_id, data').eq('id', scenarioId).maybeSingle()
+  const { data: row } = await admin.from('simulation_scenarios').select('pooler_id, pool_season_id, data').eq('id', scenarioId).maybeSingle()
   if (!row || row.pooler_id !== user.id) return { error: 'Scénario introuvable.' }
 
-  return { data: row.data as ScenarioData }
+  // Contrats de la saison suivante des joueurs ajoutés : absents des anciens scénarios, et
+  // périmés si le joueur a signé depuis la sauvegarde.
+  const data = row.data as ScenarioData
+  const ids = (data.added ?? []).map(a => a.id)
+  if (ids.length > 0) {
+    const { data: saison } = await supabase.from('pool_seasons').select('season').eq('id', row.pool_season_id).single()
+    if (saison) {
+      const next = nextSeasonOf(saison.season)
+      const { data: contracts } = await supabase
+        .from('player_contracts')
+        .select('player_id, season, cap_number, contract_status, is_elc')
+        .in('player_id', ids)
+        .eq('season', next)
+      data.added = data.added.map(a => {
+        const fresh = nextInfoFreeAgent(((contracts ?? []) as (SimContract & { player_id: number })[]).filter(c => c.player_id === a.id), next)
+        return { ...a, next: { ...fresh, bankEligible: a.next?.bankEligible ?? fresh.bankEligible } }
+      })
+    }
+  }
+  return { data }
 }
 
 export async function saveScenarioAction(saisonId: number, name: string, data: ScenarioData): Promise<{ error?: string; id?: number }> {

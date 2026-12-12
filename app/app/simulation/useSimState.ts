@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import type { SimRosterEntry } from './actions'
+import type { NextSeasonInfo, SimRosterEntry } from './actions'
 
 // Regroupe l'alignement RÉEL (non simulé) par position — pour la colonne "Alignement actuel"
 // en lecture seule (David, 2026-09-21), affichée à côté du panneau simulé pour ne plus avoir à
@@ -37,9 +37,21 @@ export type FreeAgent = {
   // Pourrait aller en banque de recrues : agent libre sous ELC, ou joueur encore protégé chez
   // le pooler qui l'envoie (onglet Transaction).
   bankEligible?: boolean
+  next?: NextSeasonInfo
 }
 
-export type RecrueOption = { roster_id: number; player_id: number; name: string; position: string | null; cap_number: number }
+export type RecrueOption = { roster_id: number; player_id: number; name: string; position: string | null; cap_number: number; next?: NextSeasonInfo }
+
+const NO_NEXT: NextSeasonInfo = { cap: 0, status: null, bankEligible: false }
+
+// Alignement et banque vus avec les salaires de la saison suivante (David, 2026-12-12).
+export const rosterForNext = (roster: SimRosterEntry[]): SimRosterEntry[] =>
+  roster.map(e => ({ ...e, cap_number: e.next.cap, isEstimatedCap: false, bankEligible: e.next.bankEligible }))
+export const recruesForNext = (recrues: RecrueOption[]): RecrueOption[] =>
+  recrues.map(r => ({ ...r, cap_number: r.next?.cap ?? 0 }))
+
+/** « RFA à signer », « UFA à signer » ou « Sans contrat ». */
+export const unsignedLabel = (status: NextSeasonInfo['status']) => (status ? `${status} à signer` : 'Sans contrat')
 
 export type SimEntry = {
   key: string
@@ -59,6 +71,12 @@ export type SimEntry = {
   canSend: boolean
   // Option « Rec. » offerte (protection recrue du pool, isRookieProtected côté serveur).
   bankEligible: boolean
+  // Valeurs des deux saisons, peu importe celle affichée — pour un envoi à l'autre pooler.
+  currentCap: number
+  currentBankEligible: boolean
+  next: NextSeasonInfo
+  // Saison suivante affichée et aucun contrat signé : compte 0 $.
+  unsigned: boolean
 }
 
 export function posBucket(position: string | null): 'forward' | 'defense' | 'goalie' {
@@ -89,7 +107,9 @@ export function groupSimEntries(entries: SimEntry[]): { label: string; entries: 
 // fois (soi + l'autre pooler) pour l'onglet Transaction (David, 2026-09-14 suite). L'envoi d'un
 // joueur d'un panneau à l'autre se fait en combinant les actions des deux instances (voir
 // SimulationTool.tsx, sendEntry) — pas géré ici, ce hook ne connaît que son propre pooler.
-export function useSimState(roster: SimRosterEntry[], recruePlayers: RecrueOption[]) {
+// `nextView` : salaires, protection et plafond de la saison suivante — les ajouts et retraits
+// sont les mêmes pour les deux saisons.
+export function useSimState(roster: SimRosterEntry[], recruePlayers: RecrueOption[], nextView = false) {
   const [removed, setRemoved] = useState<Set<number>>(new Set())
   const [added, setAdded] = useState<FreeAgent[]>([])
   const [addedRecrues, setAddedRecrues] = useState<Map<number, PlayerType>>(new Map())
@@ -131,37 +151,52 @@ export function useSimState(roster: SimRosterEntry[], recruePlayers: RecrueOptio
     setCurrentTypeOverrides(new Map((data.currentTypeOverrides ?? []).map(o => [o.playerId, o.playerType])))
   }
 
-  const current: SimEntry[] = roster.map(e => ({
+  type RawEntry = Omit<SimEntry, 'capNumber' | 'bankEligible' | 'unsigned'>
+  const toView = (e: RawEntry): SimEntry => {
+    const bankEligible = nextView ? e.next.bankEligible : e.currentBankEligible
+    return {
+      ...e,
+      capNumber: nextView ? e.next.cap : e.currentCap,
+      bankEligible,
+      // Protection terminée la saison suivante : le joueur doit être activé (règle du pool).
+      playerType: nextView && e.playerType === 'recrue' && !bankEligible ? 'actif' : e.playerType,
+      unsigned: nextView && e.next.cap <= 0,
+    }
+  }
+
+  const current: RawEntry[] = roster.map(e => ({
     key: `cur-${e.player_id}`, playerId: e.player_id, playerName: e.playerName,
     firstName: e.firstName, lastName: e.lastName,
-    position: e.position, capNumber: e.cap_number,
+    position: e.position, currentCap: e.cap_number, next: e.next,
     playerType: currentTypeOverrides.get(e.player_id)
       ?? (e.player_type === 'reserviste' ? 'reserviste' : e.player_type === 'ltir' ? 'ltir' : 'actif'),
-    removedFlag: removed.has(e.player_id), kind: 'current', canSend: true, bankEligible: e.bankEligible,
+    removedFlag: removed.has(e.player_id), kind: 'current', canSend: true, currentBankEligible: e.bankEligible,
   }))
-  const recrue: SimEntry[] = recruePlayers
+  const recrue: RawEntry[] = recruePlayers
     .filter(r => addedRecrues.has(r.player_id))
     .map(r => {
       const [lastName, firstName] = r.name.split(', ')
       return {
         key: `rec-${r.player_id}`, playerId: r.player_id, playerName: r.name,
         firstName: firstName ?? '', lastName: lastName ?? r.name,
-        position: r.position, capNumber: r.cap_number,
-        playerType: addedRecrues.get(r.player_id)!, removedFlag: false, kind: 'recrue' as const, canSend: false, bankEligible: true,
+        position: r.position, currentCap: r.cap_number, next: r.next ?? NO_NEXT,
+        playerType: addedRecrues.get(r.player_id)!, removedFlag: false, kind: 'recrue' as const, canSend: false, currentBankEligible: true,
       }
     })
-  const fa: SimEntry[] = added.map(a => ({
+  const fa: RawEntry[] = added.map(a => ({
     key: `fa-${a.id}`, playerId: a.id, playerName: `${a.last_name}, ${a.first_name}`,
     firstName: a.first_name, lastName: a.last_name,
-    position: a.position, capNumber: a.cap_number ?? 0,
+    position: a.position, currentCap: a.cap_number ?? 0, next: a.next ?? NO_NEXT,
     playerType: a.playerType, removedFlag: false, kind: 'fa' as const, ownerName: a.ownerName, canSend: false,
-    bankEligible: a.bankEligible ?? false,
+    currentBankEligible: a.bankEligible ?? false,
   }))
 
-  const entries = [...current, ...recrue, ...fa]
+  const entries = [...current, ...recrue, ...fa].map(toView)
   const activeEntries = entries.filter(e => !e.removedFlag)
   // LTIR et banque de recrues : hors masse.
   const capUsed = activeEntries.filter(e => e.playerType !== 'ltir' && e.playerType !== 'recrue').reduce((s, e) => s + e.capNumber, 0)
+  // Actifs et réservistes sans contrat pour la saison affichée (toujours 0 en saison actuelle).
+  const unsignedCount = activeEntries.filter(e => e.unsigned && e.playerType !== 'ltir' && e.playerType !== 'recrue').length
   const counts = {
     forward: activeEntries.filter(e => e.playerType === 'actif' && posBucket(e.position) === 'forward').length,
     defense: activeEntries.filter(e => e.playerType === 'actif' && posBucket(e.position) === 'defense').length,
@@ -173,7 +208,7 @@ export function useSimState(roster: SimRosterEntry[], recruePlayers: RecrueOptio
   const touched = removed.size > 0 || added.length > 0 || addedRecrues.size > 0 || currentTypeOverrides.size > 0
 
   return {
-    entries, counts, capUsed, touched,
+    entries, counts, capUsed, unsignedCount, touched,
     removed, added, addedRecrues, currentTypeOverrides,
     toggleRemove, setCurrentType, addFA, removeAdded, setFAType, addRecrue, removeRecrue, setRecrueType, reset, restore,
   }

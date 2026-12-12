@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { searchSimulationPlayersAction, type SimulationPlayerResult } from './actions'
-import { groupSimEntries, type PlayerType, type RecrueOption, type SimEntry, type SimState } from './useSimState'
+import { groupSimEntries, unsignedLabel, type PlayerType, type RecrueOption, type SimEntry, type SimState } from './useSimState'
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('fr-CA', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n)
@@ -32,7 +32,7 @@ function TypeToggle({ value, onChange, allowRecrue }: { value: PlayerType; onCha
 }
 
 export default function SimPanel({
-  title, poolCap, state, recruePlayers, teams, saisonId, onSend, sendLabel, forPoolerId, points,
+  title, poolCap, state, recruePlayers, teams, saisonId, onSend, sendLabel, forPoolerId, points, nextSeason,
 }: {
   title: string
   poolCap: number
@@ -46,6 +46,8 @@ export default function SimPanel({
   forPoolerId?: string
   // Points de la saison par joueur (tous ses matchs) — David, 2026-12-07.
   points?: Record<number, { points: number; games: number }>
+  // Saison suivante (ex. « 2027-28 ») quand ses salaires sont affichés.
+  nextSeason?: string
 }) {
   const [selectedRecrueId, setSelectedRecrueId] = useState('')
   const [query, setQuery] = useState('')
@@ -76,6 +78,7 @@ export default function SimPanel({
         elcOnly: filterElcOnly || undefined,
         teamCode: filterTeam || undefined,
         forPoolerId,
+        nextSeason: !!nextSeason,
       }).catch(() => null)  // échec de l'appel : on arrête simplement d'afficher « Recherche… »
       if (seq !== searchSeq.current) return
       setSearching(false)
@@ -84,7 +87,7 @@ export default function SimPanel({
       setResultsTruncated(res.truncated ?? false)
     }, 300)
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current) }
-  }, [query, saisonId, filterPosition, filterMaxSalary, filterElcOnly, filterTeam, hasFilters, forPoolerId])
+  }, [query, saisonId, filterPosition, filterMaxSalary, filterElcOnly, filterTeam, hasFilters, forPoolerId, nextSeason])
 
   const simulatedRemain = poolCap - state.capUsed
   // Sommaire compact en haut du panneau (David, 2026-09-21) — même esprit que "Sommaire des
@@ -95,7 +98,9 @@ export default function SimPanel({
   const topBadge = simulatedRemain < 0
     ? { text: 'Dépassement', cls: 'text-red-600 border-red-200' }
     : missingSlots === 0
-      ? { text: 'Minimum atteint', cls: 'text-emerald-600 border-emerald-200' }
+      ? state.unsignedCount > 0
+        ? { text: `${state.unsignedCount} à signer`, cls: 'text-amber-600 border-amber-200' }
+        : { text: 'Minimum atteint', cls: 'text-emerald-600 border-emerald-200' }
       : { text: `Manque ${missingSlots} poste${missingSlots > 1 ? 's' : ''}`, cls: 'text-amber-600 border-amber-200' }
 
   return (
@@ -147,7 +152,7 @@ export default function SimPanel({
                         {points[e.playerId] ? `${new Intl.NumberFormat('fr-CA', { maximumFractionDigits: 1 }).format(points[e.playerId].points)} pts` : ''}
                       </span>
                     )}
-                    <span>{e.capNumber > 0 ? fmt(e.capNumber) : DASH}</span>
+                    <span>{e.capNumber > 0 ? fmt(e.capNumber) : e.unsigned ? <span className="text-xs text-amber-600">{unsignedLabel(e.next.status)}</span> : DASH}</span>
                     {onSend && e.canSend && (
                       <button
                         onClick={() => onSend(e)}
@@ -242,6 +247,7 @@ export default function SimPanel({
       <p className="text-[11px] text-gray-400 mb-1.5">
         Les joueurs déjà possédés par un autre pooler apparaissent aussi — ils restent en réalité
         non disponibles, identifiés par le nom du pooler en <span className="text-amber-600">orange</span>.
+        {nextSeason && <> Seuls les joueurs déjà sous contrat pour {nextSeason} sont proposés.</>}
       </p>
       <input
         value={query}
@@ -298,7 +304,7 @@ export default function SimPanel({
               onClick={() => {
                 state.addFA({
                   id: p.id, first_name: p.first_name, last_name: p.last_name,
-                  position: p.position, cap_number: p.cap_number, ownerName: p.owner_name, bankEligible: p.is_elc,
+                  position: p.position, cap_number: p.cap_number, ownerName: p.owner_name, bankEligible: p.is_elc, next: p.next,
                 })
                 setQuery(''); setResults([])
               }}
@@ -307,11 +313,11 @@ export default function SimPanel({
               <span className="truncate">
                 {p.last_name}, {p.first_name} <span className="text-gray-400">{p.position}</span>
                 {p.team_code && <span className="text-gray-400"> · {p.team_code}</span>}
-                {p.is_elc && <span className="text-blue-500"> · ELC</span>}
+                {(nextSeason ? p.next.bankEligible : p.is_elc) && <span className="text-blue-500"> · ELC</span>}
                 {p.owner_name && <span className="text-amber-600"> · {p.owner_name}</span>}
               </span>
               <span className="flex items-center gap-2 shrink-0">
-                {p.cap_number > 0 && <span className="text-gray-500">{fmt(p.cap_number)}</span>}
+                {(nextSeason ? p.next.cap : p.cap_number) > 0 && <span className="text-gray-500">{fmt(nextSeason ? p.next.cap : p.cap_number)}</span>}
                 <span className="text-blue-600 font-medium">+</span>
               </span>
             </div>
@@ -333,7 +339,12 @@ export default function SimPanel({
           <span className="text-gray-500">{simulatedRemain >= 0 ? 'Espace restant simulé' : 'Dépassement simulé'}</span>
           <span className={`font-medium ${simulatedRemain < 0 ? 'text-red-600' : 'text-emerald-600'}`}>{fmt(Math.abs(simulatedRemain))}</span>
         </div>
-        {state.touched && (
+        {state.unsignedCount > 0 && (
+          <p className="text-xs text-amber-700">
+            {state.unsignedCount} joueur{state.unsignedCount > 1 ? 's' : ''} sans contrat pour {nextSeason}, compté{state.unsignedCount > 1 ? 's' : ''} à 0 $.
+          </p>
+        )}
+        {state.touched && (simulatedRemain < 0 || state.unsignedCount === 0) && (
           <p className={`text-xs mt-1 rounded-lg px-2 py-1.5 ${simulatedRemain < 0 ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-600'}`}>
             {simulatedRemain < 0 ? '⚠ Dépasserait le plafond' : '✓ Combinaison conforme'}
           </p>

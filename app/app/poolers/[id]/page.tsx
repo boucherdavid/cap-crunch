@@ -10,7 +10,7 @@ import { isRookieProtected, isElcActiveForSeason } from '@/lib/rookieProtection'
 import { fetchStreaks, DEFAULT_INDICATOR_CONFIG } from '@/lib/streaks'
 import type { StreakInfo } from '@/lib/streaks'
 import { fetchActiveNhlSeasonId } from '@/lib/nhl-active-season'
-import { getEffectiveCap } from '@/lib/capUtils'
+import { projectedPoolCap, getEffectiveCap } from '@/lib/capUtils'
 import { todayET, fetchSchedule7, fetchOrgPlayersForPooler } from '@/lib/nhlWeeklySchedule'
 import { fetchInjuriesByPlayerId, fetchInjuriesByNhlId, type InjuryInfo } from '@/lib/injuries'
 import { fetchAhlByPlayerId, fetchAhlByNhlId, type AhlInfo } from '@/lib/ahlAssignments'
@@ -479,12 +479,13 @@ export default async function PoolerPage({
   const capPct = capTotal > 0 ? (capUtilise / capTotal) * 100 : 0
 
   const nextNhlCapVal = (saison as Record<string, unknown> | null)?.next_nhl_cap as number | null ?? null
-  const nextPoolCap = nextNhlCapVal && saison?.cap_multiplier
-    ? Math.ceil((nextNhlCapVal * saison.cap_multiplier) / 1_000_000) * 1_000_000
-    : null
+  const nextPoolCap = projectedPoolCap(nextNhlCapVal, saison?.cap_multiplier)
   const capNextSaison = [...actifs, ...reservistes].reduce((sum, row) => {
     return sum + (getNextCap(row.players, nextSeason) ?? 0)
   }, 0)
+  const signedNext = [...actifs, ...reservistes].filter((row) => (getNextCap(row.players, nextSeason) ?? 0) > 0)
+  const signedNextCount = (bucket: Bucket) =>
+    signedNext.filter((row) => getPlayerBucket(row.players?.position ?? null) === bucket).length
   const capNextPct = nextPoolCap && nextPoolCap > 0 ? (capNextSaison / nextPoolCap) * 100 : 0
 
   const byCapDesc = (a: RosterRow, b: RosterRow) =>
@@ -515,6 +516,16 @@ export default async function PoolerPage({
             pour cette saison — salaire estimé, à ajuster une fois le vrai contrat signé.
           </p>
         )}
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
+          <div className="rounded-lg bg-slate-50 px-3 py-2 text-slate-700">Actifs : {actifs.length} / 20</div>
+          <div className="rounded-lg bg-slate-50 px-3 py-2 text-slate-700">Attaquants : {activeCounts.forward} / 12</div>
+          <div className="rounded-lg bg-slate-50 px-3 py-2 text-slate-700">Défenseurs : {activeCounts.defense} / 6</div>
+          <div className="rounded-lg bg-slate-50 px-3 py-2 text-slate-700">Gardiens : {activeCounts.goalie} / 2</div>
+          {/* Réservistes (David, 2026-11-16) : ils comptent dans la masse, minimum 2. */}
+          <div className={`rounded-lg px-3 py-2 ${reservistes.length < 2 ? 'bg-red-50 text-red-700' : 'bg-slate-50 text-slate-700'}`}>
+            Réservistes : {reservistes.length} (min. 2)
+          </div>
+        </div>
         {nextPoolCap !== null && (
           <div className="mt-3 pt-3 border-t border-gray-100">
             <div className="flex justify-between text-sm mb-2">
@@ -536,14 +547,16 @@ export default async function PoolerPage({
             </p>
           </div>
         )}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
-          <div className="rounded-lg bg-slate-50 px-3 py-2 text-slate-700">Actifs : {actifs.length} / 20</div>
-          <div className="rounded-lg bg-slate-50 px-3 py-2 text-slate-700">Attaquants : {activeCounts.forward} / 12</div>
-          <div className="rounded-lg bg-slate-50 px-3 py-2 text-slate-700">Défenseurs : {activeCounts.defense} / 6</div>
-          <div className="rounded-lg bg-slate-50 px-3 py-2 text-slate-700">Gardiens : {activeCounts.goalie} / 2</div>
-          {/* Réservistes (David, 2026-11-16) : ils comptent dans la masse, minimum 2. */}
-          <div className={`rounded-lg px-3 py-2 ${reservistes.length < 2 ? 'bg-red-50 text-red-700' : 'bg-slate-50 text-slate-700'}`}>
-            Réservistes : {reservistes.length} (min. 2)
+        {/* Joueurs déjà sous contrat pour la saison suivante (David, 2026-12-12) : mêmes
+            joueurs que la masse ci-dessus, actifs et réservistes confondus. */}
+        <div>
+          <p className="text-xs text-gray-500 mt-2 mb-1.5">Déjà signés pour {nextSeason}, actifs et réservistes confondus</p>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
+            <div className="rounded-lg bg-slate-50 px-3 py-2 text-slate-700">Signés : {signedNext.length} / {actifs.length + reservistes.length}</div>
+            <div className="rounded-lg bg-slate-50 px-3 py-2 text-slate-700">Attaquants : {signedNextCount('forward')}</div>
+            <div className="rounded-lg bg-slate-50 px-3 py-2 text-slate-700">Défenseurs : {signedNextCount('defense')}</div>
+            <div className="rounded-lg bg-slate-50 px-3 py-2 text-slate-700">Gardiens : {signedNextCount('goalie')}</div>
+            <div className="rounded-lg bg-slate-50 px-3 py-2 text-slate-700">Sans contrat : {actifs.length + reservistes.length - signedNext.length}</div>
           </div>
         </div>
         <p className="text-xs text-gray-500">La banque de recrues et les joueurs LTIR ne comptent pas dans la masse salariale. Les joueurs actifs et réservistes comptent toujours, même s&apos;ils sont recrues.</p>

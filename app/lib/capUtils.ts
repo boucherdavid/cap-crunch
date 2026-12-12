@@ -7,6 +7,31 @@ export function previousSeason(season: string): string {
   return `${start - 1}-${String(start).slice(-2)}`
 }
 
+export function nextSeasonOf(season: string): string {
+  const start = parseInt(season.split('-')[0], 10) + 1
+  return `${start}-${String(start + 1).slice(-2)}`
+}
+
+/** Plafond projeté de la saison suivante (plafond LNH annoncé × facteur actuel, arrondi au
+ * million supérieur) ; null tant que l'admin n'a pas saisi le prochain plafond LNH. */
+export function projectedPoolCap(nextNhlCap: number | null | undefined, capMultiplier: number | null | undefined): number | null {
+  if (!nextNhlCap || !capMultiplier) return null
+  return Math.ceil((nextNhlCap * capMultiplier) / 1_000_000) * 1_000_000
+}
+
+/**
+ * Contrat déjà signé pour une saison à venir (planification, David, 2026-12-12) : jamais
+ * d'estimé, un joueur sans contrat (RFA ou UFA) compte 0 $.
+ */
+export function getSignedCap(
+  contracts: ContractRow[] | null | undefined,
+  season: string,
+): { cap: number; status: UnsignedStatus } {
+  const row = contracts?.find(c => c.season === season)
+  if (row?.cap_number) return { cap: row.cap_number, status: null }
+  return { cap: 0, status: row?.contract_status === 'RFA' || row?.contract_status === 'UFA' ? row.contract_status : null }
+}
+
 /**
  * Cap effectif d'un joueur pour une saison.
  *

@@ -19,6 +19,15 @@ qu'un second inventaire dérive silencieusement de la réalité comme celui qui 
 jusqu'au 2026-07-17 (encore `/admin/joueurs`, `/admin/poolers`, `/admin/rosters` comme pages
 admin courantes, alors que ces routes avaient été consolidées en pages hub à onglets).
 
+### 2026-12-12
+
+**[Feat] — Planifier la saison suivante** (`app/app/simulation/*`, `app/app/poolers/[id]/page.tsx`, `app/lib/capUtils.ts`, `app/app/aide/AideTabs.tsx`) :
+- Simulation : choix « Salaires de la saison » (actuelle ou suivante), pour les deux onglets et sur téléphone. Salaires des contrats **déjà signés**, plafond projeté, protection recrue évaluée pour la saison suivante. Choix gardé dans les scénarios (`salarySeason`).
+- Décisions de David : un joueur sans contrat compte 0 $ (aucun estimé, contrairement à la saison actuelle) ; un joueur sur LTIR y reste par défaut, mais son statut peut être changé.
+- Les contrats des deux saisons sont chargés ensemble ; seule la recherche de joueurs est relancée en changeant de saison. L'autre saison y est lue à part, par `player_id` : une deuxième jointure sur `player_contracts` dans la même requête est faussée par le filtre de la première (constaté en staging).
+- Mon alignement (Masse salariale) : compteurs de la saison placés sous sa barre ; nouvelle rangée des joueurs déjà signés pour la saison suivante (total, attaquants, défenseurs, gardiens, sans contrat), actifs et réservistes.
+- Vérifié : typage, build, données lues en staging. Pas encore testé à l'écran.
+
 ### 2026-12-11
 
 **[Feat] — Onglet admin « Journal complet »** (`app/app/admin/effectifs/journal-complet-actions.ts`, `FullJournalView.tsx`, `page.tsx`) :
