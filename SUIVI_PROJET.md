@@ -19,6 +19,12 @@ qu'un second inventaire dérive silencieusement de la réalité comme celui qui 
 jusqu'au 2026-07-17 (encore `/admin/joueurs`, `/admin/poolers`, `/admin/rosters` comme pages
 admin courantes, alors que ces routes avaient été consolidées en pages hub à onglets).
 
+### 2026-12-13
+
+**[Fix] — Salaire 2026-27 de Simon Edvinsson effacé en prod** (`python_script/PuckPedia_*.csv`, `teams_offline/*.csv`) :
+- Cause : `run_pipeline_prod.ps1` roulé le 7 décembre au matin (9,5 M$ bien écrits), mais CSV jamais poussés. L'import automatique du lundi (`import.yml`) a réimporté le même jour les CSV du dépôt, datant du 13 novembre (Edvinsson RFA) : 3 salaires remis à vide (`contract_change_alerts`).
+- Correctif : CSV du 7 décembre vérifiés (32 équipes, aucun salaire existant modifié) et poussés. À retenir : toujours pousser les CSV après un pipeline, sinon le lundi suivant le défait.
+
 ### 2026-12-12
 
 **[Feat] — Planifier la saison suivante** (`app/app/simulation/*`, `app/app/poolers/[id]/page.tsx`, `app/lib/capUtils.ts`, `app/app/aide/AideTabs.tsx`) :
