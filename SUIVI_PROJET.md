@@ -26,6 +26,12 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Correctif : CSV du 7 décembre vérifiés (32 équipes, aucun salaire existant modifié) et poussés. À retenir : toujours pousser les CSV après un pipeline, sinon le prochain import le défait.
 - Horaire du lundi de `import.yml` retiré (accord de David) : il ne relisait que les CSV du dépôt. Restent le push des CSV et le bouton de `/admin/donnees`. Le jumelage des `nhl_id` manquants se fait déjà chaque nuit (`import_regular_stats.py`).
 
+**[Feat] — Envoi des CSV de salaires à la fin du pipeline prod** (`python_script/push_salaires.py`, `compare_salaires.py`, `run_pipeline_prod.ps1`, `import.yml`) :
+- Demande de David, pour que le cas Edvinsson ne se reproduise pas. Seulement si le pipeline a réussi ; envoi direct si aucun salaire connu ne change, sinon liste et confirmation « oui ». `--no-push` pour sauter l'étape ; message rouge si rien n'a été poussé.
+- Commit construit avec un index temporaire par-dessus `origin/main` et `origin/staging` : le code en cours et ce qui attend sur staging ne partent jamais en prod.
+- `import.yml` limité à `main` (sinon deux imports par envoi).
+- Testé sur une copie jetable du dépôt (rien à envoyer, signature, refus, acceptation, échec) ; pas encore roulé dans un vrai pipeline.
+
 ### 2026-12-12
 
 **[Feat] — Planifier la saison suivante** (`app/app/simulation/*`, `app/app/poolers/[id]/page.tsx`, `app/lib/capUtils.ts`, `app/app/aide/AideTabs.tsx`) :

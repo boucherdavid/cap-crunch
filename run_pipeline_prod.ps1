@@ -51,6 +51,17 @@ $PSDefaultParameterValues['Out-File:Encoding'] = 'utf8'
 Set-Location $scriptsDir
 try {
     & $venvPython run_pipeline.py @args | Tee-Object -FilePath $logFile
+    $pipelineCode = $LASTEXITCODE
+
+    # Etape 5 : pousser les CSV sur main et staging, seulement si tout a reussi. Hors du
+    # Tee-Object : la question oui/non doit s'afficher tout de suite. --no-push pour sauter.
+    if ($pipelineCode -ne 0) {
+        Write-Host "Pipeline en echec : fichiers de salaires NON pousses." -ForegroundColor Red
+    } elseif ($args -contains '--no-push') {
+        Write-Host "Option --no-push : fichiers de salaires NON pousses. Le prochain import GitHub remettra les anciens salaires." -ForegroundColor Yellow
+    } else {
+        & $venvPython push_salaires.py
+    }
 } finally {
     Set-Location $projectRoot
 }

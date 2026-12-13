@@ -11,7 +11,9 @@ on:
   # rien, et efface les salaires d'un pipeline prod dont les CSV n'ont pas encore été poussés.
 
   # Déclenchement automatique à chaque push de CSV d'équipe
+  # (main seulement : push_salaires.py pousse aussi sur staging, l'import partirait deux fois)
   push:
+    branches: [main]
     paths:
       - 'python_script/teams_offline/**.csv'
 

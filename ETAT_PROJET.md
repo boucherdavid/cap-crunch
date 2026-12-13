@@ -16,8 +16,8 @@
   (Admin → Mise à jour de données, sur staging).
 - **Salaires et contrats** : rafraîchis le 2026-12-07, CSV poussés le 2026-12-13 (pipeline local, CSV poussés sur `main`, import prod confirmé).
   Le scraping de PuckPedia reste **manuel** (`./run_pipeline_staging.ps1`) ; le bouton de l'admin
-  ne fait que réimporter les CSV du dépôt (horaire du lundi retiré le 2026-12-13) : toujours pousser
-  les CSV après un pipeline prod.
+  ne fait que réimporter les CSV du dépôt (horaire du lundi retiré le 2026-12-13) : le pipeline prod
+  pousse maintenant les CSV lui-même à la fin (`push_salaires.py`) — **à voir au prochain pipeline prod**.
 - Classement validé contre Marqueur.com ; seul écart de points connu, Ryan Leonard (Vincent) —
   1 pt selon la LNH, 2 sur Marqueur (erreur de Marqueur).
 - **Base de prod (Supabase, machine Nano)** : « Unhealthy » le 14 au matin (incident chez Supabase
@@ -42,8 +42,6 @@
   `poolers_notif_push.sql`, `ltir_relapse_games.sql`.
 - **À confirmer** : `nhl_transaction_alerts.sql` en prod (roulée en staging, où la carte
   s'affiche). Sans elle, la carte des signatures et les avis restent inactifs en prod.
-- Pousser des CSV sur `staging` déclenche aussi un import en prod (`import.yml` n'est pas limité à
-  `main`) : sans gravité, mais deux imports tournent alors en parallèle. Correctif proposé, pas fait.
 
 ## 3. Livré le 16 octobre 2026 (tout est en prod)
 
@@ -121,7 +119,6 @@
 
 - Délais LTIR (14 / 14 / 3 / 5 / 2 jours, 2 matchs pour la rechute) : à discuter avec les poolers,
   ajustables dans `/admin/effectifs?tab=approbation`.
-- Limiter `import.yml` à la branche `main` (voir section 2).
 - Panneau d'aide contextuel pour les poolers : en attente d'un retour sur `/aide` et `/a-propos`.
 - Échange n° 11 (Yurov, David → Jérôme) : confirmé pendant un match commencé, laissé tel quel
   (recrue des deux côtés, aucun point) — à corriger seulement si David le souhaite.

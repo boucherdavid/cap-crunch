@@ -102,6 +102,11 @@ avec `--equipes`) ; (2) lire le rapport « Salaires modifiés » (étape 1b) : u
 qui change n'est pas normal — vérifier sur PuckPedia, corriger au besoin dans
 `python_script/source/cap_overrides.csv` (voir section 6, « Python »).
 
+**Envoi automatique des CSV** (David, 2026-12-13) : `run_pipeline_prod.ps1` finit par
+`python_script/push_salaires.py` — pousse les CSV (et `cap_overrides.csv`) sur `main` et `staging`,
+sans le code en cours ; si un salaire déjà connu change, la liste est affichée et il faut répondre
+« oui ». `--no-push` saute l'étape. Le pipeline **staging** ne pousse rien : convention ci-dessous.
+
 **Convention** : après avoir validé un log `run_pipeline_staging_*.log` sans erreur, committer
 et pousser les CSV modifiés (`python_script/PuckPedia_*.csv`, `python_script/teams_offline/*.csv`)
 sur `main` — sans attendre la demande. Ça déclenche automatiquement
@@ -260,6 +265,7 @@ Hockey_Pool_App/
 │   ├── import_advanced_stats.py ← Stats avancées MoneyPuck (voir section 2)
 │   ├── scrape_line_combos.py   ← Trios et paires actuels, Daily Faceoff (dry-run par défaut, --apply)
 │   ├── scrape_ahl_assignments.py ← Joueurs en AHL + laissés de côté (dry-run par défaut, --apply)
+│   ├── push_salaires.py        ← Pousse les CSV sur main et staging à la fin du pipeline prod
 │   ├── compare_salaires.py     ← Rapport des salaires modifiés avant de pousser les CSV (lecture seule)
 │   ├── source/cap_overrides.csv ← Corrections manuelles du cap hit, appliquées à l'import
 │   ├── source/                ← CSV générés par le scraping
@@ -1414,8 +1420,8 @@ David, 2026-10-08 :**
 - But : avertir l'admin qu'il faut rafraîchir les salaires. **Le scraping de PuckPedia ne tourne
   qu'en local** (`run_pipeline_staging.ps1`, Selenium + Chrome) : Cloudflare refuse toute lecture
   par un serveur (403 constaté). `import.yml` (bouton « Salaires, contrats et repêchages » et
-  push des CSV) ne fait que **réimporter les CSV du dépôt**, sans relire le site. Donc toujours
-  pousser les CSV après `run_pipeline_prod.ps1`, sinon le prochain import remet les anciens salaires
+  push des CSV) ne fait que **réimporter les CSV du dépôt**, sans relire le site. Il faut donc
+  que les CSV soient poussés après un pipeline prod (`push_salaires.py`, automatique), sinon le prochain import remet les anciens salaires
   (Edvinsson, 2026-12-07 — l'horaire du lundi a été retiré pour ça).
 - Deux sources lisibles par un serveur, les deux nécessaires : flux public d'ESPN
   (`site.api.espn.com/.../nhl/transactions` — signatures, prolongations, échanges ; rappels AHL,

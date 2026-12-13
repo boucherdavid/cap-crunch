@@ -39,9 +39,9 @@ def cap(val):
         return None
 
 
-def load_committed():
+def load_committed(ref='HEAD'):
     try:
-        raw = subprocess.run(['git', 'show', 'HEAD:python_script/PuckPedia_update.csv'],
+        raw = subprocess.run(['git', 'show', f'{ref}:python_script/PuckPedia_update.csv'],
                              cwd=BASE_DIR, capture_output=True, check=True).stdout
     except Exception as e:
         print(f'⚠️  Version du dépôt illisible ({e}) — comparaison impossible.')
@@ -89,10 +89,12 @@ def keyed(df):
     return {(r['Joueur'] if counts[r['Joueur']] == 1 else (r['Joueur'], r['Equipe'])): r for _, r in df.iterrows()}
 
 
-def main():
-    old = load_committed()
+def main(ref='HEAD'):
+    """Affiche le rapport ; retourne le nombre de joueurs dont un salaire connu change (None si
+    la comparaison est impossible). `ref` : version du dépôt comparée (voir push_salaires.py)."""
+    old = load_committed(ref)
     if old is None:
-        return
+        return None
     new = pd.read_csv(CSV, sep=';')
     seasons = [c for c in new.columns if '20' in c and '-' in c]
     rmap = roster_map(seasons)
@@ -111,7 +113,7 @@ def main():
 
     if not changes and not gone:
         print('✅ Aucun salaire modifié par rapport à la version du dépôt.')
-        return
+        return 0
 
     owners = owned_names()
     fmt = lambda v: f'{v:,}'.replace(',', ' ') if v is not None else 'vide'
@@ -126,6 +128,7 @@ def main():
         print(f'\nℹ️  {len(gone)} joueur(s) disparu(s) du fichier :')
         for row in sorted(gone, key=lambda r: first(r['Joueur'])):
             print(f"    {row['Joueur']} ({row['Equipe']}){who(row['Joueur'])}")
+    return len(changes)
 
 
 if __name__ == '__main__':
