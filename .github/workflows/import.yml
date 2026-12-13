@@ -7,9 +7,8 @@ on:
   # Déclenchement manuel depuis l'onglet Actions sur GitHub
   workflow_dispatch:
 
-  # Schedule automatique : tous les lundis à 6h00 UTC
-  schedule:
-    - cron: '0 6 * * 1'
+  # Pas d'horaire (retiré le 2026-12-13) : relire les CSV du dépôt sans nouveau push n'apporte
+  # rien, et efface les salaires d'un pipeline prod dont les CSV n'ont pas encore été poussés.
 
   # Déclenchement automatique à chaque push de CSV d'équipe
   push:

@@ -88,7 +88,7 @@ export default function DataUpdatesPanel({ initialRuns, canTrigger }: { initialR
                   <p className="font-medium text-gray-800">{u.label}</p>
                   <p className="text-xs text-gray-400">{u.detail}</p>
                 </td>
-                <td className="py-3 pr-4 text-gray-600 whitespace-nowrap">{u.schedule}</td>
+                <td className="py-3 pr-4 text-gray-600">{u.schedule}</td>
                 <td className="py-3 pr-4 text-gray-600 whitespace-nowrap">
                   {run?.url
                     ? <a href={run.url} target="_blank" rel="noopener noreferrer" className="hover:underline" title="Voir le détail sur GitHub">{fmt(run.startedAt)}</a>

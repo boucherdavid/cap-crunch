@@ -233,7 +233,7 @@ Hockey_Pool_App/
 │   └── settings.local.json
 ├── .github/
 │   └── workflows/
-│       ├── import.yml             ← Pipeline auto (lundi 6h UTC + manuel)
+│       ├── import.yml             ← Import des CSV du dépôt (push des CSV + manuel ; horaire du lundi retiré le 2026-12-13)
 │       ├── keepalive_staging.yml  ← Ping staging (jeudi 6h UTC) pour éviter pause Supabase
 │       ├── backup_tool.yml        ← Régénère backup/pool_backup.html (dimanche 12h UTC + manuel)
 │       ├── injuries.yml           ← Scrape blessures CBS + ESPN + MoneyPuck (quotidien 16h UTC (midi ET) + manuel)
@@ -1413,8 +1413,10 @@ d'une journée en retard (blanchissage de Levi absent) — ne pas le rallonger. 
 David, 2026-10-08 :**
 - But : avertir l'admin qu'il faut rafraîchir les salaires. **Le scraping de PuckPedia ne tourne
   qu'en local** (`run_pipeline_staging.ps1`, Selenium + Chrome) : Cloudflare refuse toute lecture
-  par un serveur (403 constaté). `import.yml` (bouton « Salaires, contrats et repêchages » et tâche
-  du lundi) ne fait que **réimporter les CSV du dépôt**, sans relire le site.
+  par un serveur (403 constaté). `import.yml` (bouton « Salaires, contrats et repêchages » et
+  push des CSV) ne fait que **réimporter les CSV du dépôt**, sans relire le site. Donc toujours
+  pousser les CSV après `run_pipeline_prod.ps1`, sinon le prochain import remet les anciens salaires
+  (Edvinsson, 2026-12-07 — l'horaire du lundi a été retiré pour ça).
 - Deux sources lisibles par un serveur, les deux nécessaires : flux public d'ESPN
   (`site.api.espn.com/.../nhl/transactions` — signatures, prolongations, échanges ; rappels AHL,
   blessés, ballotage et essais écartés) et alignements de l'API de la LNH (`/v1/roster/<code>/current`)

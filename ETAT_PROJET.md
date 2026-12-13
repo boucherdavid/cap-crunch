@@ -14,9 +14,10 @@
   d'effectifs, ballotage, échanges et LTIR sont ouverts aux poolers.
 - **Staging** : copie de la prod datant du 2026-11-15. À rafraîchir avant chaque séance de test
   (Admin → Mise à jour de données, sur staging).
-- **Salaires et contrats** : rafraîchis le 2026-11-13 (pipeline local, CSV poussés sur `main`, import prod confirmé).
+- **Salaires et contrats** : rafraîchis le 2026-12-07, CSV poussés le 2026-12-13 (pipeline local, CSV poussés sur `main`, import prod confirmé).
   Le scraping de PuckPedia reste **manuel** (`./run_pipeline_staging.ps1`) ; le bouton de l'admin
-  et la tâche du lundi ne font que réimporter les CSV du dépôt.
+  ne fait que réimporter les CSV du dépôt (horaire du lundi retiré le 2026-12-13) : toujours pousser
+  les CSV après un pipeline prod.
 - Classement validé contre Marqueur.com ; seul écart de points connu, Ryan Leonard (Vincent) —
   1 pt selon la LNH, 2 sur Marqueur (erreur de Marqueur).
 - **Base de prod (Supabase, machine Nano)** : « Unhealthy » le 14 au matin (incident chez Supabase

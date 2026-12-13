@@ -23,7 +23,8 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 
 **[Fix] — Salaire 2026-27 de Simon Edvinsson effacé en prod** (`python_script/PuckPedia_*.csv`, `teams_offline/*.csv`) :
 - Cause : `run_pipeline_prod.ps1` roulé le 7 décembre au matin (9,5 M$ bien écrits), mais CSV jamais poussés. L'import automatique du lundi (`import.yml`) a réimporté le même jour les CSV du dépôt, datant du 13 novembre (Edvinsson RFA) : 3 salaires remis à vide (`contract_change_alerts`).
-- Correctif : CSV du 7 décembre vérifiés (32 équipes, aucun salaire existant modifié) et poussés. À retenir : toujours pousser les CSV après un pipeline, sinon le lundi suivant le défait.
+- Correctif : CSV du 7 décembre vérifiés (32 équipes, aucun salaire existant modifié) et poussés. À retenir : toujours pousser les CSV après un pipeline, sinon le prochain import le défait.
+- Horaire du lundi de `import.yml` retiré (accord de David) : il ne relisait que les CSV du dépôt. Restent le push des CSV et le bouton de `/admin/donnees`. Le jumelage des `nhl_id` manquants se fait déjà chaque nuit (`import_regular_stats.py`).
 
 ### 2026-12-12
 
