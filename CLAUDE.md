@@ -468,6 +468,11 @@ sans contrat = 0 $, « RFA à signer »), plafond projeté (`projectedPoolCap()`
 actuel s'il n'est pas saisi), protection recrue de la saison suivante (`SimEntry.next`) ; LTIR y reste
 par défaut. Mêmes ajouts/retraits pour les deux saisons (`useSimState(…, nextView)`). `/poolers/[id]`, onglet
 Masse salariale : joueurs déjà signés par position pour la saison suivante.
+**Salaires fictifs** (David, 2026-12-14 ; `simulation/FictionalSalaries.tsx`) : section « Salaires à estimer »,
+joueurs de l'alignement simulé sans contrat la saison suivante — 1x, 1,5x, 2x, 3x le salaire actuel ou montant
+libre, 0 $ par défaut, en violet. Table unique partagée par les deux panneaux (le montant suit le joueur
+échangé), gardée dans les scénarios (`fictionalCaps`) ; un vrai contrat l'emporte toujours. La recherche en
+saison suivante propose aussi les joueurs sous contrat cette saison seulement.
 
 **Faits saillants de l'accueil** (David, 2026-10-13) : bandeau sous le logo (`HighlightsBanner`,
 `app/page.tsx`) — échanges, signatures (agent libre et remplaçant LTIR) et ballotage des 7 derniers

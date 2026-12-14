@@ -21,6 +21,11 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 
 ### 2026-12-14
 
+**[Feat] — Salaires fictifs dans la Simulation de la saison suivante** (`app/app/simulation/FictionalSalaries.tsx`, `useSimState.ts`, `SimulationTool.tsx`, `SimPanel.tsx`, `SimMobile.tsx`, `actions.ts`, `aide/AideTabs.tsx`) :
+- Demande de David : estimer les joueurs sans contrat (RFA, UFA, LTIR compris) par un multiple de leur salaire actuel (1x, 1,5x, 2x, 3x) ou un montant libre. 0 $ par défaut ; un vrai contrat remplace le montant. Gardé dans les scénarios, aucune migration.
+- Recherche en saison suivante élargie aux joueurs sous contrat cette saison seulement (accord de David) ; filtres salaire et ELC appliqués au salaire affiché.
+- Vérifié : calcul (masse, LTIR, vrai contrat prioritaire), requêtes sur staging, build. Pas encore testé à l'écran.
+
 **[Docs] — Marche à suivre pour mettre les salaires à jour** (`CLAUDE.md`, `admin/donnees/page.tsx`, `AdminGuidePanel.tsx`) :
 - `/admin/donnees` décrivait encore les trois scripts lancés à la main, et le Guide admin le pipeline staging suivi d'un push manuel. Les deux, comme `CLAUDE.md`, pointent maintenant vers `./run_pipeline_prod.ps1`, qui envoie les CSV lui-même.
 

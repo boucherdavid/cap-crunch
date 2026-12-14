@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { searchSimulationPlayersAction, type SimulationPlayerResult } from './actions'
+import FictionalSalaries from './FictionalSalaries'
 import { groupSimEntries, unsignedLabel, type PlayerType, type RecrueOption, type SimEntry, type SimState } from './useSimState'
 
 const fmt = (n: number) =>
@@ -152,7 +153,9 @@ export default function SimPanel({
                         {points[e.playerId] ? `${new Intl.NumberFormat('fr-CA', { maximumFractionDigits: 1 }).format(points[e.playerId].points)} pts` : ''}
                       </span>
                     )}
-                    <span>{e.capNumber > 0 ? fmt(e.capNumber) : e.unsigned ? <span className="text-xs text-amber-600">{unsignedLabel(e.next.status)}</span> : DASH}</span>
+                    <span className={e.fictional ? 'text-violet-700' : undefined}>
+                      {e.fictional && <span className="text-[10px] mr-1">fictif</span>}
+                      {e.capNumber > 0 ? fmt(e.capNumber) : e.unsigned ? <span className="text-xs text-amber-600">{unsignedLabel(e.next.status)}</span> : DASH}</span>
                     {onSend && e.canSend && (
                       <button
                         onClick={() => onSend(e)}
@@ -204,7 +207,9 @@ export default function SimPanel({
         {state.counts.ltir > 0 && <> · {state.counts.ltir} sur IR</>}
       </p>
 
-      <button onClick={state.reset} className="w-full text-xs font-medium text-gray-500 border rounded-lg py-1.5 mb-3 hover:bg-gray-50">
+      <FictionalSalaries state={state} nextSeason={nextSeason} />
+
+      <button onClick={state.resetAll} className="w-full text-xs font-medium text-gray-500 border rounded-lg py-1.5 mb-3 hover:bg-gray-50">
         ↺ Réinitialiser
       </button>
 
@@ -247,7 +252,7 @@ export default function SimPanel({
       <p className="text-[11px] text-gray-400 mb-1.5">
         Les joueurs déjà possédés par un autre pooler apparaissent aussi — ils restent en réalité
         non disponibles, identifiés par le nom du pooler en <span className="text-amber-600">orange</span>.
-        {nextSeason && <> Seuls les joueurs déjà sous contrat pour {nextSeason} sont proposés.</>}
+        {nextSeason && <> Un joueur sans contrat pour {nextSeason} peut être ajouté, puis recevoir un salaire fictif.</>}
       </p>
       <input
         value={query}
@@ -317,7 +322,9 @@ export default function SimPanel({
                 {p.owner_name && <span className="text-amber-600"> · {p.owner_name}</span>}
               </span>
               <span className="flex items-center gap-2 shrink-0">
-                {(nextSeason ? p.next.cap : p.cap_number) > 0 && <span className="text-gray-500">{fmt(nextSeason ? p.next.cap : p.cap_number)}</span>}
+                {nextSeason && p.next.cap <= 0
+                  ? <span className="text-amber-600">{unsignedLabel(p.next.status)}{p.cap_number > 0 && <span className="text-gray-400"> · actuel {fmt(p.cap_number)}</span>}</span>
+                  : (nextSeason ? p.next.cap : p.cap_number) > 0 && <span className="text-gray-500">{fmt(nextSeason ? p.next.cap : p.cap_number)}</span>}
                 <span className="text-blue-600 font-medium">+</span>
               </span>
             </div>
@@ -339,6 +346,11 @@ export default function SimPanel({
           <span className="text-gray-500">{simulatedRemain >= 0 ? 'Espace restant simulé' : 'Dépassement simulé'}</span>
           <span className={`font-medium ${simulatedRemain < 0 ? 'text-red-600' : 'text-emerald-600'}`}>{fmt(Math.abs(simulatedRemain))}</span>
         </div>
+        {state.fictionalCount > 0 && (
+          <p className="text-xs text-violet-700">
+            Dont {fmt(state.fictionalTotal)} en salaires fictifs ({state.fictionalCount} joueur{state.fictionalCount > 1 ? 's' : ''}).
+          </p>
+        )}
         {state.unsignedCount > 0 && (
           <p className="text-xs text-amber-700">
             {state.unsignedCount} joueur{state.unsignedCount > 1 ? 's' : ''} sans contrat pour {nextSeason}, compté{state.unsignedCount > 1 ? 's' : ''} à 0 $.

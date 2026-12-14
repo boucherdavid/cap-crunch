@@ -45,7 +45,8 @@ export async function searchSimulationPlayersAction(
     // Admin qui simule pour un autre pooler (David, 2026-10-13) : exclut les joueurs de ce
     // pooler plutôt que les siens. Ignoré (retour à soi-même) si l'appelant n'est pas admin.
     forPoolerId?: string
-    // Salaires de la saison suivante : cherche les joueurs déjà sous contrat pour cette saison-là.
+    // Salaires de la saison suivante : joueurs sous contrat cette saison ou la suivante (sans
+    // contrat pour la suivante : salaire fictif au choix du pooler, David, 2026-12-14).
     nextSeason?: boolean
   },
 ): Promise<{ players: SimulationPlayerResult[]; truncated: boolean }> {
@@ -76,8 +77,8 @@ export async function searchSimulationPlayersAction(
   }
 
   const next = nextSeasonOf(saison.season)
-  const searchSeason = opts.nextSeason ? next : saison.season
-  const contractsSelect = 'player_contracts!inner (season, cap_number, contract_status, is_elc)'
+  // Sert seulement à filtrer : les contrats des deux saisons sont lus ensuite, au complet.
+  const contractsSelect = 'player_contracts!inner (season)'
   const teamsSelect = opts.teamCode ? 'teams!inner (code)' : 'teams (code)'
   const selectStr = `id, first_name, last_name, position, ${teamsSelect}, ${contractsSelect}`
 
@@ -86,7 +87,7 @@ export async function searchSimulationPlayersAction(
     const safeQ = q.replace(/[,()]/g, '')
     dbQuery = dbQuery.or(`first_name.ilike.%${safeQ}%,last_name.ilike.%${safeQ}%`)
   }
-  dbQuery = dbQuery.eq('player_contracts.season', searchSeason)
+  dbQuery = dbQuery.in('player_contracts.season', opts.nextSeason ? [saison.season, next] : [saison.season])
   dbQuery = dbQuery.not('player_contracts.cap_number', 'is', null)
   if (opts.maxSalary != null) dbQuery = dbQuery.lte('player_contracts.cap_number', opts.maxSalary)
   if (opts.elcOnly) dbQuery = dbQuery.eq('player_contracts.is_elc', true)
@@ -97,22 +98,23 @@ export async function searchSimulationPlayersAction(
 
   const { data } = await dbQuery
   const truncated = (data ?? []).length >= limit
-  // Contrat de l'autre saison, pour les joueurs trouvés seulement : la jointure filtrée ci-dessus
-  // ne ramène que la saison cherchée.
+  // Contrats des deux saisons, pour les joueurs trouvés seulement : la jointure filtrée ci-dessus
+  // cache les lignes hors filtre (salaire maximum, ELC).
   const foundIds = ((data ?? []) as unknown as { id: number }[]).map(p => p.id)
-  const otherByPlayer = new Map<number, SimContract>()
+  const contractsByPlayer = new Map<number, SimContract[]>()
   if (foundIds.length > 0) {
-    const { data: others } = await supabase
+    const { data: rows } = await supabase
       .from('player_contracts')
       .select('player_id, season, cap_number, contract_status, is_elc')
       .in('player_id', foundIds)
-      .eq('season', opts.nextSeason ? saison.season : next)
-    for (const c of (others ?? []) as (SimContract & { player_id: number })[]) otherByPlayer.set(c.player_id, c)
+      .in('season', [saison.season, next])
+    for (const c of (rows ?? []) as (SimContract & { player_id: number })[]) {
+      contractsByPlayer.set(c.player_id, [...(contractsByPlayer.get(c.player_id) ?? []), c])
+    }
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const players: SimulationPlayerResult[] = ((data ?? []) as any[]).map(p => {
-    const other = otherByPlayer.get(p.id)
-    const contracts: SimContract[] = [...(p.player_contracts ?? []), ...(other ? [other] : [])]
+    const contracts = contractsByPlayer.get(p.id) ?? []
     const contract = contracts.find(c => c.season === saison.season)
     return {
       id: p.id,
@@ -127,14 +129,21 @@ export async function searchSimulationPlayersAction(
     }
   })
 
-  const filtered = opts.position ? players.filter(p => posBucket(p.position) === opts.position) : players
+  // Salaire affiché : celui de la saison choisie, sinon le salaire actuel (pas encore re-signé).
+  const shownCap = (p: SimulationPlayerResult) => (opts.nextSeason && p.next.cap > 0 ? p.next.cap : p.cap_number)
+  const shownElc = (p: SimulationPlayerResult) => (opts.nextSeason && p.next.cap > 0 ? p.next.bankEligible : p.is_elc)
+  const filtered = players.filter(p =>
+    (!opts.position || posBucket(p.position) === opts.position)
+    // En saison suivante, la requête a pu retenir un joueur pour le contrat de l'autre saison.
+    && (opts.maxSalary == null || shownCap(p) <= opts.maxSalary)
+    && (!opts.elcOnly || shownElc(p)))
 
   // Agents libres d'abord, puis même tri que le bac à sable (équipe → salaire décroissant →
   // alphabétique).
   filtered.sort((a, b) =>
     (a.owner_name ? 1 : 0) - (b.owner_name ? 1 : 0)
     || (a.team_code ?? '').localeCompare(b.team_code ?? '')
-    || (opts.nextSeason ? b.next.cap - a.next.cap : b.cap_number - a.cap_number)
+    || shownCap(b) - shownCap(a)
     || a.last_name.localeCompare(b.last_name),
   )
 
@@ -418,6 +427,8 @@ export type ScenarioData = {
   departDate?: string
   /** Saison des salaires affichés (David, 2026-12-12) — absente des anciens scénarios. */
   salarySeason?: string
+  /** Salaires fictifs de la saison suivante : [joueur, montant] (David, 2026-12-14). */
+  fictionalCaps?: [number, number][]
 }
 
 export type SimBase = { kind: 'current' } | { kind: 'date'; date: string } | { kind: 'empty' }

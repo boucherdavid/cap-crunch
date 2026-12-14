@@ -77,7 +77,15 @@ export type SimEntry = {
   next: NextSeasonInfo
   // Saison suivante affichée et aucun contrat signé : compte 0 $.
   unsigned: boolean
+  // Saison suivante affichée, aucun contrat signé, salaire fictif choisi par le pooler.
+  fictional: boolean
 }
+
+// Salaires fictifs de la saison suivante, par joueur. Partagés entre les deux panneaux de l'onglet
+// Transaction : le montant suit le joueur quand on l'envoie à l'autre pooler (David, 2026-12-14).
+export type FictionalCaps = Map<number, number>
+type SetFictionalCaps = (update: (prev: FictionalCaps) => FictionalCaps) => void
+const NO_FICTIONAL: FictionalCaps = new Map()
 
 export function posBucket(position: string | null): 'forward' | 'defense' | 'goalie' {
   const pos = (position ?? '').toUpperCase()
@@ -109,7 +117,10 @@ export function groupSimEntries(entries: SimEntry[]): { label: string; entries: 
 // SimulationTool.tsx, sendEntry) — pas géré ici, ce hook ne connaît que son propre pooler.
 // `nextView` : salaires, protection et plafond de la saison suivante — les ajouts et retraits
 // sont les mêmes pour les deux saisons.
-export function useSimState(roster: SimRosterEntry[], recruePlayers: RecrueOption[], nextView = false) {
+export function useSimState(
+  roster: SimRosterEntry[], recruePlayers: RecrueOption[],
+  nextView = false, fictionalCaps: FictionalCaps = NO_FICTIONAL, setFictionalCaps?: SetFictionalCaps,
+) {
   const [removed, setRemoved] = useState<Set<number>>(new Set())
   const [added, setAdded] = useState<FreeAgent[]>([])
   const [addedRecrues, setAddedRecrues] = useState<Map<number, PlayerType>>(new Map())
@@ -151,16 +162,19 @@ export function useSimState(roster: SimRosterEntry[], recruePlayers: RecrueOptio
     setCurrentTypeOverrides(new Map((data.currentTypeOverrides ?? []).map(o => [o.playerId, o.playerType])))
   }
 
-  type RawEntry = Omit<SimEntry, 'capNumber' | 'bankEligible' | 'unsigned'>
+  type RawEntry = Omit<SimEntry, 'capNumber' | 'bankEligible' | 'unsigned' | 'fictional'>
   const toView = (e: RawEntry): SimEntry => {
+    // Un vrai contrat l'emporte toujours sur un salaire fictif.
+    const fictionalCap = nextView && e.next.cap <= 0 ? fictionalCaps.get(e.playerId) ?? 0 : 0
     const bankEligible = nextView ? e.next.bankEligible : e.currentBankEligible
     return {
       ...e,
-      capNumber: nextView ? e.next.cap : e.currentCap,
+      capNumber: nextView ? e.next.cap || fictionalCap : e.currentCap,
       bankEligible,
       // Protection terminée la saison suivante : le joueur doit être activé (règle du pool).
       playerType: nextView && e.playerType === 'recrue' && !bankEligible ? 'actif' : e.playerType,
-      unsigned: nextView && e.next.cap <= 0,
+      unsigned: nextView && e.next.cap <= 0 && fictionalCap <= 0,
+      fictional: fictionalCap > 0,
     }
   }
 
@@ -197,6 +211,22 @@ export function useSimState(roster: SimRosterEntry[], recruePlayers: RecrueOptio
   const capUsed = activeEntries.filter(e => e.playerType !== 'ltir' && e.playerType !== 'recrue').reduce((s, e) => s + e.capNumber, 0)
   // Actifs et réservistes sans contrat pour la saison affichée (toujours 0 en saison actuelle).
   const unsignedCount = activeEntries.filter(e => e.unsigned && e.playerType !== 'ltir' && e.playerType !== 'recrue').length
+  const fictionalEntries = activeEntries.filter(e => e.fictional && e.playerType !== 'ltir' && e.playerType !== 'recrue')
+  const fictionalCount = fictionalEntries.length
+  const fictionalTotal = fictionalEntries.reduce((s, e) => s + e.capNumber, 0)
+  // Joueurs à qui donner un salaire fictif (la banque de recrues est hors masse). Ordre fixe, pour
+  // qu'une ligne ne se déplace pas pendant qu'on ajuste son montant.
+  const fictionalCandidates = activeEntries
+    .filter(e => (e.unsigned || e.fictional) && e.playerType !== 'recrue')
+    .sort((a, b) => b.currentCap - a.currentCap || a.playerName.localeCompare(b.playerName))
+  const setFictional = (caps: [number, number][]) => setFictionalCaps?.(prev => {
+    const next = new Map(prev)
+    for (const [id, cap] of caps) {
+      if (cap > 0) next.set(id, cap)
+      else next.delete(id)
+    }
+    return next
+  })
   const counts = {
     forward: activeEntries.filter(e => e.playerType === 'actif' && posBucket(e.position) === 'forward').length,
     defense: activeEntries.filter(e => e.playerType === 'actif' && posBucket(e.position) === 'defense').length,
@@ -205,10 +235,14 @@ export function useSimState(roster: SimRosterEntry[], recruePlayers: RecrueOptio
     ltir: activeEntries.filter(e => e.playerType === 'ltir').length,
     recrue: activeEntries.filter(e => e.playerType === 'recrue').length,
   }
-  const touched = removed.size > 0 || added.length > 0 || addedRecrues.size > 0 || currentTypeOverrides.size > 0
+  const touched = removed.size > 0 || added.length > 0 || addedRecrues.size > 0 || currentTypeOverrides.size > 0 || fictionalCount > 0
+
+  // Bouton « Réinitialiser » : les salaires fictifs de ce panneau aussi.
+  const resetAll = () => { setFictional(entries.map(e => [e.playerId, 0])); reset() }
 
   return {
     entries, counts, capUsed, unsignedCount, touched,
+    fictionalCandidates, fictionalCount, fictionalTotal, setFictional, resetAll,
     removed, added, addedRecrues, currentTypeOverrides,
     toggleRemove, setCurrentType, addFA, removeAdded, setFAType, addRecrue, removeRecrue, setRecrueType, reset, restore,
   }

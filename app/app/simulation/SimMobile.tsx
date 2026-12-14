@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { searchSimulationPlayersAction, type SimulationPlayerResult } from './actions'
+import FictionalSalaries from './FictionalSalaries'
 import { groupSimEntries, unsignedLabel, type PlayerType, type RecrueOption, type SimEntry, type SimState } from './useSimState'
 
 // Version téléphone de la simulation (David, 2026-10-09) : l'essentiel pour répondre à « est-ce
@@ -96,6 +97,7 @@ export default function SimMobile({
         <p className="text-xs text-gray-500 mt-0.5">
           {state.counts.forward}/12 att. · {state.counts.defense}/6 déf. · {state.counts.goalie}/2 gard. · {state.counts.reserviste} rés.
           {state.counts.ltir > 0 && <> · {state.counts.ltir} IR</>}
+          {state.fictionalCount > 0 && <span className="text-violet-700"> · dont {fmt(state.fictionalTotal)} fictifs</span>}
         </p>
       </div>
 
@@ -111,7 +113,7 @@ export default function SimMobile({
                       {e.playerName}
                     </p>
                     <p className="text-[11px] text-gray-400">
-                      {e.position ?? DASH} · {e.capNumber > 0 ? fmt(e.capNumber) : e.unsigned ? <span className="text-amber-600">{unsignedLabel(e.next.status)}</span> : DASH}
+                      {e.position ?? DASH} · {e.fictional ? <span className="text-violet-700">{fmt(e.capNumber)} (fictif)</span> : e.capNumber > 0 ? fmt(e.capNumber) : e.unsigned ? <span className="text-amber-600">{unsignedLabel(e.next.status)}</span> : DASH}
                       {e.kind === 'recrue' && <span className="text-emerald-600"> · recrue activée</span>}
                       {e.kind === 'fa' && <span className="text-emerald-600"> · ajouté</span>}
                       {e.kind === 'fa' && e.ownerName && <span className="text-amber-600"> · {e.ownerName}</span>}
@@ -132,6 +134,8 @@ export default function SimMobile({
           </div>
         ))}
       </div>
+
+      <FictionalSalaries state={state} nextSeason={nextSeason} />
 
       {removed.length > 0 && (
         <div className="bg-gray-50 rounded-lg px-3 py-2">
@@ -203,7 +207,7 @@ export default function SimMobile({
                     <span className="block text-sm text-gray-800 leading-tight">{p.last_name}, {p.first_name}</span>
                     <span className="block text-[11px] text-gray-400">
                       {p.position ?? DASH}{p.team_code ? ` · ${p.team_code}` : ''}
-                      {(nextSeason ? p.next.cap : p.cap_number) > 0 ? ` · ${fmt(nextSeason ? p.next.cap : p.cap_number)}` : ''}
+                      {nextSeason && p.next.cap <= 0 ? ` · ${unsignedLabel(p.next.status)}` : (nextSeason ? p.next.cap : p.cap_number) > 0 ? ` · ${fmt(nextSeason ? p.next.cap : p.cap_number)}` : ''}
                       {p.owner_name && <span className="text-amber-600"> · {p.owner_name}</span>}
                     </span>
                   </span>
@@ -215,12 +219,12 @@ export default function SimMobile({
         )}
         <p className="text-[11px] text-gray-400 mt-2">
           Un joueur déjà pris par un autre pooler apparaît avec son nom en orange : il n&apos;est pas réellement disponible.
-          {nextSeason && <> Seuls les joueurs déjà sous contrat pour {nextSeason} sont proposés.</>}
+          {nextSeason && <> Un joueur sans contrat pour {nextSeason} peut être ajouté, puis recevoir un salaire fictif.</>}
         </p>
       </div>
 
       {state.touched && (
-        <button onClick={state.reset} className="w-full text-sm font-medium text-gray-600 border border-gray-300 rounded-lg py-2.5 bg-white">
+        <button onClick={state.resetAll} className="w-full text-sm font-medium text-gray-600 border border-gray-300 rounded-lg py-2.5 bg-white">
           Réinitialiser la simulation
         </button>
       )}

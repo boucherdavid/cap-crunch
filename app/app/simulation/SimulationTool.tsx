@@ -8,7 +8,7 @@ import {
   type SimRosterEntry, type ScenarioData, type SimBase,
 } from './actions'
 import { listTeamsAction } from '../repechage-agents-libres/actions'
-import { useSimState, groupRosterEntries, rosterForNext, recruesForNext, unsignedLabel, type RecrueOption, type SimEntry } from './useSimState'
+import { useSimState, groupRosterEntries, rosterForNext, recruesForNext, unsignedLabel, type FictionalCaps, type RecrueOption, type SimEntry } from './useSimState'
 import SimPanel from './SimPanel'
 import SimMobile from './SimMobile'
 import { nextSeasonOf } from '@/lib/capUtils'
@@ -107,6 +107,7 @@ export default function SimulationTool({
   // Salaires et plafond de la saison suivante, pour planifier (David, 2026-12-12).
   const nextSeason = nextSeasonOf(season)
   const [nextView, setNextView] = useState(false)
+  const [fictionalCaps, setFictionalCaps] = useState<FictionalCaps>(new Map())
 
 
   // Pooler dont l'alignement est simulé : soi-même, ou un autre pooler choisi par l'admin.
@@ -128,7 +129,7 @@ export default function SimulationTool({
     () => (simFrom === 'empty' ? [] : simFrom === 'depart' ? departRoster : currentRoster),
     [simFrom, departRoster, currentRoster],
   )
-  const myState = useSimState(myRoster, myRecrue, nextView)
+  const myState = useSimState(myRoster, myRecrue, nextView, fictionalCaps, setFictionalCaps)
 
   useEffect(() => {
     setLoading(true)
@@ -223,7 +224,7 @@ export default function SimulationTool({
   useEffect(() => { refreshScenarios() /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [saisonId])
 
   const handleLoadScenario = async (id: number) => {
-    if (!id) { myState.reset(); setActiveScenarioId(null); setSaveAsName(''); setScenarioMsg(null); return }
+    if (!id) { myState.reset(); setFictionalCaps(new Map()); setActiveScenarioId(null); setSaveAsName(''); setScenarioMsg(null); return }
     setScenarioBusy(true); setScenarioMsg(null)
     const res = await loadScenarioAction(id)
     setScenarioBusy(false)
@@ -240,6 +241,7 @@ export default function SimulationTool({
     } else {
       myState.restore({ ...res.data, currentTypeOverrides: res.data.currentTypeOverrides ?? [] })
     }
+    setFictionalCaps(new Map(res.data.fictionalCaps ?? []))
     if (res.data.salarySeason) setNextView(res.data.salarySeason === nextSeason)
     setActiveScenarioId(id)
     setSaveAsName(scenarios.find(s => s.id === id)?.name ?? '')
@@ -256,6 +258,7 @@ export default function SimulationTool({
       base,
       departDate,
       salarySeason: nextView ? nextSeason : season,
+      fictionalCaps: Array.from(fictionalCaps.entries()),
     }
     const res = await saveScenarioAction(saisonId, saveAsName, data)
     setScenarioBusy(false)
@@ -272,7 +275,7 @@ export default function SimulationTool({
     const res = await deleteScenarioAction(activeScenarioId)
     setScenarioBusy(false)
     if (res.error) { setScenarioMsg(res.error); return }
-    myState.reset(); setActiveScenarioId(null); setSaveAsName('')
+    myState.reset(); setFictionalCaps(new Map()); setActiveScenarioId(null); setSaveAsName('')
     refreshScenarios()
   }
 
@@ -284,7 +287,7 @@ export default function SimulationTool({
   const [otherRecrue, setOtherRecrue] = useState<RecrueOption[]>([])
   const [otherPoolCap, setOtherPoolCap] = useState(0)
 
-  const otherState = useSimState(otherRoster, otherRecrue, nextView)
+  const otherState = useSimState(otherRoster, otherRecrue, nextView, fictionalCaps, setFictionalCaps)
 
   useEffect(() => {
     listOtherPoolersAction().then(res => setOtherPoolers(res.poolers))
@@ -358,6 +361,7 @@ export default function SimulationTool({
 
   const handlePickSubject = (id: string) => {
     myState.reset()
+    setFictionalCaps(new Map())
     setActiveScenarioId(null); setSaveAsName(''); setScenarioMsg(null)
     if (otherId === id) handlePickOther('')
     setSubjectId(id)
@@ -400,7 +404,8 @@ export default function SimulationTool({
         <p className="text-xs text-gray-500 mt-1.5">
           Contrats déjà signés pour {nextSeason} et {nextPoolCap !== null
             ? <>plafond projeté de {fmt(nextPoolCap)}</>
-            : <>plafond de {season} (celui de {nextSeason} n&apos;est pas encore connu)</>}. Un joueur sans contrat compte 0 $.
+            : <>plafond de {season} (celui de {nextSeason} n&apos;est pas encore connu)</>}. Un joueur sans contrat compte 0 $,
+          sauf si tu lui donnes un salaire fictif dans « Salaires à estimer ».
           Les joueurs sur LTIR y restent : change leur statut pour les compter. Les points sont ceux de {season}.
         </p>
       )}
