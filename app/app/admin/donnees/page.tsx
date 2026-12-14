@@ -95,19 +95,24 @@ export default async function AdminDonneesPage({
               <li>{'Lancer le scraping PuckPedia pour générer ou rafraîchir les fichiers CSV (salaires, contrats).'}</li>
               <li>{'Importer ensuite ces données vers Supabase.'}</li>
               <li>{'Importer les repêchages LNH des 5 dernières saisons (recrues, protection).'}</li>
+              <li>{'Envoyer les fichiers CSV dans le dépôt, pour que le prochain import parte des bons salaires.'}</li>
               <li>{'Recharger l’application et valider les changements sur les pages joueurs et alignements.'}</li>
             </ol>
           </div>
 
           <div className="bg-white rounded-lg shadow p-6 space-y-4">
-            <h2 className="text-lg font-semibold text-gray-800">{'Commandes à exécuter'}</h2>
-            <p className="text-sm text-gray-600">Depuis le dossier <code>python_script</code> :</p>
-            <pre className="bg-slate-950 text-slate-100 rounded-lg p-4 overflow-x-auto text-sm"><code>{`cd C:\\Projet_Dev\\Hockey_Pool_App\\python_script
-.\\venv\\Scripts\\python.exe .\\scrape_puckpedia.py
-.\\venv\\Scripts\\python.exe .\\import_supabase.py
-.\\venv\\Scripts\\python.exe .\\import_drafts.py`}</code></pre>
+            <h2 className="text-lg font-semibold text-gray-800">{'Mettre à jour les salaires'}</h2>
+            <p className="text-sm text-gray-600">{'Sur ton poste, dans PowerShell, depuis la racine du projet :'}</p>
+            <pre className="bg-slate-950 text-slate-100 rounded-lg p-4 overflow-x-auto text-sm"><code>{`cd C:\\Projet_Dev\\Hockey_Pool_App
+./run_pipeline_prod.ps1`}</code></pre>
+            <ul className="list-disc pl-5 space-y-1.5 text-sm text-gray-700">
+              <li>{'Réponds « oui » à la confirmation du début. Compte environ 6 minutes.'}</li>
+              <li>{'À la fin, les fichiers de salaires sont envoyés dans le dépôt. Si un salaire déjà connu a changé, la liste s’affiche : vérifie-la sur PuckPedia, puis réponds « oui » ou « non ».'}</li>
+              <li>{'Message rouge « Fichiers de salaires NON poussés » : le prochain import remettra les anciens salaires en prod. Relance l’envoi avec la commande affichée.'}</li>
+              <li>{'Une équipe n’a pas pu être lue : le pipeline s’arrête avant l’import. Relance les équipes indiquées avec '}<code>scrape_puckpedia.py --equipes CAR,NJD</code>{', puis '}<code>./run_pipeline_prod.ps1 --no-scrape</code>.</li>
+            </ul>
             <p className="text-xs text-gray-500">
-              {'Ou en une seule commande depuis la racine : '}<code>./run_pipeline_staging.ps1</code>{' (staging) / '}<code>./run_pipeline_prod.ps1</code>{' (prod, confirmation requise).'}
+              {'Pour un essai sans effet en prod : '}<code>./run_pipeline_staging.ps1</code>{'. Il n’envoie pas les fichiers de salaires.'}
             </p>
           </div>
 
@@ -131,6 +136,12 @@ export default async function AdminDonneesPage({
               <p>
                 <strong>import_drafts.py</strong>
                 {' importe les repêchages LNH des 5 dernières saisons — alimente les statuts de recrue et la protection recrue des joueurs, indépendamment du classement des prospects ci-dessous (à venir, pas encore repêchés).'}
+              </p>
+              <p>
+                <strong>push_salaires.py</strong>
+                {' envoie les fichiers de salaires et les corrections manuelles ('}
+                <code>cap_overrides.csv</code>
+                {') dans le dépôt, à la fin du pipeline prod. Rien d’autre n’est envoyé.'}
               </p>
             </div>
           </div>

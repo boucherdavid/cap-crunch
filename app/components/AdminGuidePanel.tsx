@@ -17,9 +17,8 @@ const STEPS: Step[] = [
     href: '',
     body: (
       <>
-        <code>./run_pipeline_staging.ps1</code> pour valider, puis committer/pousser les CSV
-        modifiés sur <code>main</code>{' '}pour déclencher l&apos;import automatique en prod (voir
-        CLAUDE.md section 2). Met à jour les contrats/salaires de la nouvelle saison dans{' '}
+        <code>./run_pipeline_prod.ps1</code>{' '}: met la prod à jour et envoie les fichiers de salaires
+        dans le dépôt à la fin (marche à suivre dans Mise à jour de données). Met à jour les contrats/salaires de la nouvelle saison dans{' '}
         <code>player_contracts</code>. La nouvelle saison doit déjà exister dans{' '}
         <strong>Configuration → Saisons</strong> (sinon la créer là, avec son plafond LNH).
       </>

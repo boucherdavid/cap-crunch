@@ -19,6 +19,11 @@ qu'un second inventaire dérive silencieusement de la réalité comme celui qui 
 jusqu'au 2026-07-17 (encore `/admin/joueurs`, `/admin/poolers`, `/admin/rosters` comme pages
 admin courantes, alors que ces routes avaient été consolidées en pages hub à onglets).
 
+### 2026-12-14
+
+**[Docs] — Marche à suivre pour mettre les salaires à jour** (`CLAUDE.md`, `admin/donnees/page.tsx`, `AdminGuidePanel.tsx`) :
+- `/admin/donnees` décrivait encore les trois scripts lancés à la main, et le Guide admin le pipeline staging suivi d'un push manuel. Les deux, comme `CLAUDE.md`, pointent maintenant vers `./run_pipeline_prod.ps1`, qui envoie les CSV lui-même.
+
 ### 2026-12-13
 
 **[Fix] — Salaire 2026-27 de Simon Edvinsson effacé en prod** (`python_script/PuckPedia_*.csv`, `teams_offline/*.csv`) :

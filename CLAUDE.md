@@ -102,18 +102,21 @@ avec `--equipes`) ; (2) lire le rapport « Salaires modifiés » (étape 1b) : u
 qui change n'est pas normal — vérifier sur PuckPedia, corriger au besoin dans
 `python_script/source/cap_overrides.csv` (voir section 6, « Python »).
 
-**Envoi automatique des CSV** (David, 2026-12-13) : `run_pipeline_prod.ps1` finit par
-`python_script/push_salaires.py` — pousse les CSV (et `cap_overrides.csv`) sur `main` et `staging`,
-sans le code en cours ; si un salaire déjà connu change, la liste est affichée et il faut répondre
-« oui ». `--no-push` saute l'étape. Le pipeline **staging** ne pousse rien : convention ci-dessous.
+**Mise à jour courante des salaires = `./run_pipeline_prod.ps1`** (David, 2026-12-13). Il finit par
+`python_script/push_salaires.py`, seulement si le pipeline a réussi :
+- Pousse les CSV (`PuckPedia_*.csv`, `teams_offline/*.csv`) et `cap_overrides.csv` sur `main` et
+  `staging`, dans un commit construit à part (index temporaire) : jamais le code en cours ni ce qui
+  attend sur staging. Les branches locales sont avancées si elles étaient à jour.
+- Salaire déjà connu modifié (comparé à `origin/main`) → liste affichée, il faut répondre « oui ».
+  Une nouvelle signature (vide → montant) part sans question.
+- `--no-push` saute l'étape. Relance à la main : `venv/Scripts/python.exe push_salaires.py`.
+- Le push sur `main` relance `import.yml` (prod, mêmes fichiers, donc presque rien à écrire).
+- **Pourquoi** : sans ce push, le prochain import relit les anciens CSV et efface les nouveaux
+  salaires (Edvinsson, 2026-12-07).
 
-**Convention** : après avoir validé un log `run_pipeline_staging_*.log` sans erreur, committer
-et pousser les CSV modifiés (`python_script/PuckPedia_*.csv`, `python_script/teams_offline/*.csv`)
-sur `main` — sans attendre la demande. Ça déclenche automatiquement
-`.github/workflows/import.yml` (trigger sur push de `teams_offline/**.csv`), qui réimporte
-vers **prod**. Le scraping est indépendant de la cible DB (même CSV peu importe staging/prod),
-donc valider en staging avant de pousser suffit — pas besoin de rouler `run_pipeline_prod.ps1`
-séparément pour les salaires/contrats/repêchage.
+Le pipeline **staging** ne pousse rien (un essai n'a jamais d'effet en prod). Si David n'a roulé que
+celui-là et veut ses salaires en prod : vérifier le log, puis lancer `push_salaires.py`, sans attendre
+la demande — le scraping est le même peu importe la cible.
 
 ```bash
 # Pipeline Python complet (manuel — cible toujours prod via python_script/.env,
@@ -130,6 +133,8 @@ python scrape_puckpedia.py --equipes CAR,NJD   # relance ciblée des équipes en
 python compare_salaires.py     # 1b. Salaires modifiés vs version du dépôt (lecture seule)
 python import_supabase.py      # 2. Import joueurs/contrats → Supabase (+ contract_change_alerts)
 python import_drafts.py        # 3. Import repêchages NHL (5 dernières saisons)
+python backfill_nhl_ids.py     # 4. nhl_id manquants (aussi fait chaque nuit par import_regular_stats.py)
+python push_salaires.py        # 5. Envoi des CSV dans le dépôt (pipeline prod seulement)
 ```
 
 ```bash
@@ -1421,8 +1426,8 @@ David, 2026-10-08 :**
   qu'en local** (`run_pipeline_staging.ps1`, Selenium + Chrome) : Cloudflare refuse toute lecture
   par un serveur (403 constaté). `import.yml` (bouton « Salaires, contrats et repêchages » et
   push des CSV) ne fait que **réimporter les CSV du dépôt**, sans relire le site. Il faut donc
-  que les CSV soient poussés après un pipeline prod (`push_salaires.py`, automatique), sinon le prochain import remet les anciens salaires
-  (Edvinsson, 2026-12-07 — l'horaire du lundi a été retiré pour ça).
+  que les CSV soient poussés après un pipeline prod (`push_salaires.py`, automatique), sinon le
+  prochain import remet les anciens salaires (Edvinsson, 2026-12-07 — l'horaire du lundi a été retiré pour ça).
 - Deux sources lisibles par un serveur, les deux nécessaires : flux public d'ESPN
   (`site.api.espn.com/.../nhl/transactions` — signatures, prolongations, échanges ; rappels AHL,
   blessés, ballotage et essais écartés) et alignements de l'API de la LNH (`/v1/roster/<code>/current`)
