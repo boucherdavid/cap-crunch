@@ -286,8 +286,15 @@ export async function runRosterBatch(
         deactivatedIds.add(a.deactivateActifId)
       }
     }
+    // Mise sur LTIR d'un actif dans le même lot (David, 2026-12-19 — oubliée jusque-là) : compte
+    // toujours, la mise sur LTIR passe déjà par les règles d'admissibilité ou l'approbation.
+    const ltirIds = new Set(input.actions
+      .filter(a => (a.type === 'ltir' || a.type === 'ltir_sign') && a.ltirEntryId)
+      .map(a => a.ltirEntryId as number))
     for (const r of rows) {
-      if (!deactivatedIds.has(r.id) || r.player_type !== 'actif') continue
+      if (r.player_type !== 'actif') continue
+      if (ltirIds.has(r.id)) { injuredOutCredits++; continue }
+      if (!deactivatedIds.has(r.id)) continue
       const injury = injuries.get(r.player_id)
       if (injury && !injury.backInAction) injuredOutCredits++
     }

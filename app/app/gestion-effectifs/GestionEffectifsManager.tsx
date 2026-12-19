@@ -130,7 +130,8 @@ function blockedReactivations(roster: RosterForPooler | null, moves: StatusMove[
   const injuredOutIds = new Set<number>()
   for (const m of moves) {
     const b = base.get(m.entry.id)
-    if (m.to !== 'actif' && b?.playerType === 'actif' && b.injury && !b.injury.backInAction) injuredOutIds.add(b.id)
+    if (m.to === 'ltir' && b?.playerType === 'actif') injuredOutIds.add(b.id)  // mise sur LTIR : compte toujours
+    else if (m.to !== 'actif' && b?.playerType === 'actif' && b.injury && !b.injury.backInAction) injuredOutIds.add(b.id)
   }
   let injuredOut = injuredOutIds.size
   // Lot qui complète un ballotage : un joueur verrouillé réactivable par joueur réclamé ajouté.
@@ -155,6 +156,8 @@ function cartMoves(cart: CartItem[]): StatusMove[] {
     } else if (item.type === 'return_ltir') {
       if (item.returnLtirEntry) moves.push({ entry: item.returnLtirEntry, to: item.returnNewType ?? 'actif' })
       if (item.deactivateActifEntry) moves.push({ entry: item.deactivateActifEntry, to: item.deactivateNewType ?? 'reserviste' })
+    } else if ((item.type === 'ltir' || item.type === 'ltir_sign') && item.ltirEntry) {
+      moves.push({ entry: item.ltirEntry, to: 'ltir' })
     }
   }
   return moves

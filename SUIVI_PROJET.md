@@ -26,6 +26,11 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Correctif (David : « les 3 ») : (A) date forcée sans heure = 8 h, sauf si un joueur du lot a déjà bougé plus tard ce jour-là chez ce pooler → 1 s après ce mouvement, avec avertissement ; (B) heure facultative pour l'admin (heure de l'Est) dans Gestion d'effectifs (`forcedTime`) et dans Corrections ; avertissement « match déjà commencé » limité aux matchs prévus avant cette heure ; (C) déjà possible : avec un LTIR dans le panier, tout le panier part avec la demande — indication ajoutée au bandeau du ballotage (« Ajouter (Actif) » + un joueur en réserve dans le même panier).
 - À faire après validation : corriger le lot de Rakell/Poitras du 19 (Corrections, date 2026-12-18 sans heure → placé à 16 h 09 min 22 s, avant le match de PIT de 19 h).
 
+**[Fix] — Délai de réactivation : la mise sur LTIR d'un actif dans le même lot compte comme exception** (`lib/rosterBatch.ts`, `GestionEffectifsManager.tsx`) :
+- Repéré par David : Rakell (actif) mis sur LTIR et Eklund réactivé dans le même panier → « Règle contournée (admin) : délai de réactivation ». L'exception « actif blessé désactivé dans le même lot » ne regardait que les mises en réserve (`change_status`) et les retours de LTIR, jamais `ltir`/`ltir_sign`.
+- Correctif : une mise sur LTIR d'un actif dans le lot donne toujours un crédit (sans exiger les 2 sources : la mise sur LTIR a déjà ses propres règles ou l'approbation). Même calcul à l'écran (`cartMoves` inclut les LTIR, `blockedReactivations`).
+- Note : l'override_note déjà inscrit sur le lot d'Eklund reste dans l'historique (fausse alerte, sans effet sur les points).
+
 ### 2026-12-14
 
 **[Feat] — Salaires fictifs dans la Simulation de la saison suivante** (`app/app/simulation/FictionalSalaries.tsx`, `useSimState.ts`, `SimulationTool.tsx`, `SimPanel.tsx`, `SimMobile.tsx`, `actions.ts`, `aide/AideTabs.tsx`) :

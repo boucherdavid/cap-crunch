@@ -1827,7 +1827,7 @@ activable le 20 dès 0 h ; reporté au 18 (match commencé) → le 21. Toujours 
 `lib/reactivationDelay.ts` (`isReactivationLocked`, `formatUnlockDay`), serveur et écran. Deux exceptions dans `submitBatchAction`
 (`checkReactivationDelay`), calculées sur l'état d'avant le lot : un actif **blessé** (2 sources
 sur 3, pas `backInAction`) désactivé dans le même lot débloque une réactivation, un pour un, peu
-importe la position ; un **poste actif déjà vacant** (mise sur LTIR approuvée) peut être comblé par
+importe la position — une mise sur LTIR d'un actif dans le lot compte toujours (2026-12-19, oubliée avant) ; un **poste actif déjà vacant** (mise sur LTIR approuvée) peut être comblé par
 un joueur verrouillé de cette position. Même calcul côté écran (`blockedReactivations`,
 `GestionEffectifsManager.tsx`) — garder les deux alignés.
 Quatrième exception (David, 2026-11-09) : **lot qui complète un ballotage** — chaque joueur réclamé
