@@ -40,6 +40,10 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Règlements, délai de réactivation : l'exception « remplacer un joueur actif blessé » mentionne aussi la mise sur LTIR dans le même lot.
 - Décisions du jour enregistrées dans la mémoire du projet (Context Engine) : date forcée intelligente + heure admin, jamais deux lots au même instant, LTIR dans le lot = exception au délai.
 
+**[Fix] — Trios et paires en échec depuis le 16 déc.** (`python_script/scrape_line_combos.py`) :
+- Daily Faceoff a renommé la liste des équipes dans `__NEXT_DATA__` : `sortedTeams` → `nhlTeams`. Le script trouvait 0 équipe et s'arrêtait sans écrire (garde-fou « page changée ? »).
+- Lit maintenant `nhlTeams`, avec `sortedTeams` en repli. Dry-run contre la prod : 32 équipes, 1310 lignes, 1 non jumelé (Elias Nils Pettersson, homonyme VAN).
+
 ### 2026-12-14
 
 **[Feat] — Salaires fictifs dans la Simulation de la saison suivante** (`app/app/simulation/FictionalSalaries.tsx`, `useSimState.ts`, `SimulationTool.tsx`, `SimPanel.tsx`, `SimMobile.tsx`, `actions.ts`, `aide/AideTabs.tsx`) :

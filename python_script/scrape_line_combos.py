@@ -50,7 +50,7 @@ HEADERS = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36',
     'Accept': 'text/html',
 }
-FIRST_SLUG = 'anaheim-ducks'  # n'importe quelle page donne la liste des 32 équipes (sortedTeams)
+FIRST_SLUG = 'anaheim-ducks'  # n'importe quelle page donne la liste des 32 équipes (nhlTeams)
 PAUSE_SECONDS = 1.0           # politesse : une page par seconde
 NEXT_DATA_RE = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
 
@@ -102,7 +102,8 @@ def main():
     known_codes = {t['code'] for t in db.table('teams').select('code').execute().data}
 
     first = fetch_page(FIRST_SLUG)
-    slugs = [t['slug'] for t in first.get('sortedTeams') or []]
+    # Liste des équipes : `nhlTeams` depuis décembre 2026, `sortedTeams` avant.
+    slugs = [t['slug'] for t in (first.get('nhlTeams') or first.get('sortedTeams') or []) if t.get('slug')]
     if len(slugs) < 30:
         print(f'[ERREUR] Seulement {len(slugs)} équipe(s) dans la liste Daily Faceoff — page changée ? Aucune écriture.')
         sys.exit(1)
