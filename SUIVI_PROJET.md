@@ -36,6 +36,10 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Données corrigées en prod : lot 340 décalé à 8 h 10 min 01 s (roster_change_log 668-669, transaction 340), `override_note` (fausse alerte Eklund) effacé.
 - Garde-fou : une heure forcée (ou 8 h / placement automatique) qui tombe pile sur un autre mouvement du pooler ce jour-là est décalée d'une seconde, dans Gestion d'effectifs et dans Corrections.
 
+**[Docs] — `/aide` et mémoire des décisions** (`app/app/aide/AideTabs.tsx`) :
+- Règlements, délai de réactivation : l'exception « remplacer un joueur actif blessé » mentionne aussi la mise sur LTIR dans le même lot.
+- Décisions du jour enregistrées dans la mémoire du projet (Context Engine) : date forcée intelligente + heure admin, jamais deux lots au même instant, LTIR dans le lot = exception au délai.
+
 ### 2026-12-14
 
 **[Feat] — Salaires fictifs dans la Simulation de la saison suivante** (`app/app/simulation/FictionalSalaries.tsx`, `useSimState.ts`, `SimulationTool.tsx`, `SimPanel.tsx`, `SimMobile.tsx`, `actions.ts`, `aide/AideTabs.tsx`) :
