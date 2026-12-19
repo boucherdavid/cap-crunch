@@ -6,6 +6,7 @@ import { runRosterBatch, type BatchInput } from '@/lib/rosterBatch'
 import { cancelScheduledMovesTouchedBy } from '@/lib/scheduledMoves'
 
 import { undoableDeactivations, startedTeamsOnDate, REACTIVATION_DELAY_FILTER } from '@/lib/gameDayLock'
+import { TIME_RE, etDateTimeToIso } from '@/lib/forcedEffectiveTime'
 import { getEffectiveCap } from '@/lib/capUtils'
 import { isRookieProtected } from '@/lib/rookieProtection'
 import { fetchInjuriesByPlayerId, type InjuryInfo } from '@/lib/injuries'
@@ -283,12 +284,14 @@ export async function getSigningCountsAction(
 
 // Date effective forcée par l'admin (David, 2026-10-13) : équipes du panier dont le match de
 // cette date est déjà commencé — le changement sera rétroactif pour ce match.
-export async function getStartedTeamsOnDateAction(date: string, teamCodes: string[]): Promise<string[]> {
+// Avec une heure forcée : seulement les matchs prévus avant cette heure.
+export async function getStartedTeamsOnDateAction(date: string, teamCodes: string[], time?: string): Promise<string[]> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return []
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return []
-  return startedTeamsOnDate(date, teamCodes.filter(c => /^[A-Z]{2,4}$/.test(c)).slice(0, 40))
+  const atIso = time && TIME_RE.test(time) ? etDateTimeToIso(date, time) : undefined
+  return startedTeamsOnDate(date, teamCodes.filter(c => /^[A-Z]{2,4}$/.test(c)).slice(0, 40), atIso)
 }
 
 export type AwardedClaim = {
@@ -347,7 +350,7 @@ export async function submitBatchAction(input: BatchInput): Promise<{ error?: st
 
   if (!isAdmin && user.id !== input.poolerId) return { error: 'Non autorisé' }
   // Date ou heure d'effet forcée : admin seulement (un pooler ne peut pas antidater un mouvement).
-  const safeInput = isAdmin ? input : { ...input, forcedDate: undefined, forcedAt: undefined }
+  const safeInput = isAdmin ? input : { ...input, forcedDate: undefined, forcedTime: undefined, forcedAt: undefined }
   const result = await runRosterBatch({ id: user.id, isAdmin }, safeInput)
   // Conflit avec un changement programmé (David, 2026-12-11) : un mouvement immédiat qui touche
   // un joueur d'un lot programmé annule ce lot.

@@ -472,6 +472,8 @@ export default function GestionEffectifsManager({
   // Admin date override
   const [forceDateEnabled, setForceDateEnabled] = useState(false)
   const [forcedDate, setForcedDate]             = useState(todayLocal)
+  // Heure facultative (David, 2026-12-19) : vide = 8 h, ou juste après un autre mouvement du jour.
+  const [forcedTime, setForcedTime]             = useState('')
   // Joueurs du panier dont le match de la date forcée est déjà commencé (changement rétroactif).
   const [startedTeams, setStartedTeams]         = useState<string[]>([])
   const cartPlayers = useMemo(() => {
@@ -488,13 +490,13 @@ export default function GestionEffectifsManager({
     let cancelled = false
     const load = async () => {
       const teams = isAdmin && forceDateEnabled && cartTeamsKey
-        ? await getStartedTeamsOnDateAction(forcedDate, cartTeamsKey.split(','))
+        ? await getStartedTeamsOnDateAction(forcedDate, cartTeamsKey.split(','), forcedTime || undefined)
         : []
       if (!cancelled) setStartedTeams(teams)
     }
     void load()
     return () => { cancelled = true }
-  }, [isAdmin, forceDateEnabled, forcedDate, cartTeamsKey])
+  }, [isAdmin, forceDateEnabled, forcedDate, forcedTime, cartTeamsKey])
   const retroactivePlayers = cartPlayers.filter(e => startedTeams.includes(e.teamCode as string))
 
   // Submit
@@ -846,6 +848,7 @@ export default function GestionEffectifsManager({
           poolerId, saisonId,
           actions: otherItems.map(cartItemToInput),
           forcedDate: isAdmin && forceDateEnabled ? forcedDate : undefined,
+          forcedTime: isAdmin && forceDateEnabled && forcedTime ? forcedTime : undefined,
         })
         if (result.error) { setError(result.error); return }
         setSubmitWarning(result.warning ?? null)
@@ -1213,6 +1216,9 @@ export default function GestionEffectifsManager({
             <p className="text-xs text-amber-700 mt-0.5">
               Ajoute-le à ton panier et complète au besoin (libération) pour rester conforme — 48 h pour agir, sinon l&apos;admin devra intervenir. Tu as changé d&apos;idée ? « Renoncer » le passe au prochain pooler qui l&apos;a réclamé.
             </p>
+            <p className="text-xs text-amber-700 mt-1">
+              Tu veux qu&apos;il joue tout de suite ? Choisis « Ajouter (Actif) » et mets un joueur de sa position en réserve dans le même panier, même avec une demande de LTIR : tout s&apos;applique d&apos;un coup.
+            </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button onClick={() => handleAddAwardedClaim(c, 'reserviste')}
@@ -1385,9 +1391,17 @@ export default function GestionEffectifsManager({
           {forceDateEnabled
             ? (
               <>
-                <input type="date" value={forcedDate} onChange={e => setForcedDate(e.target.value)} className="border border-gray-300 rounded px-3 py-2 text-sm max-w-xs" />
+                <div className="flex flex-wrap items-center gap-2">
+                  <input type="date" value={forcedDate} onChange={e => setForcedDate(e.target.value)} className="border border-gray-300 rounded px-3 py-2 text-sm max-w-xs" />
+                  <input type="time" value={forcedTime} onChange={e => setForcedTime(e.target.value)} aria-label="Heure (facultative)" className="border border-gray-300 rounded px-3 py-2 text-sm" />
+                  {forcedTime && (
+                    <button type="button" onClick={() => setForcedTime('')} className="text-xs text-gray-500 hover:text-gray-700 underline">Sans heure</button>
+                  )}
+                </div>
                 <p className="text-xs text-gray-500">
-                  Prend effet avant les matchs de cette date : un joueur activé compte pour son match de ce jour-là, un joueur retiré ne compte plus.
+                  {forcedTime
+                    ? `Prend effet à ${forcedTime.replace(':', ' h ')} (heure de l'Est) : seuls les matchs commencés après cette heure tiennent compte du changement.`
+                    : "Sans heure : prend effet à 8 h (heure de l'Est), avant les matchs de cette date. Si un joueur du panier a déjà bougé plus tard ce jour-là, le lot prend effet juste après ce mouvement."}
                 </p>
                 {retroactivePlayers.length > 0 && (
                   <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2">
@@ -1409,7 +1423,7 @@ export default function GestionEffectifsManager({
             <div>
               <span className="font-medium">{poolerName}</span>
               {' — '}{cart.length} action{cart.length > 1 ? 's' : ''}
-              {isAdmin && forceDateEnabled && ` — ${forcedDate}`}
+              {isAdmin && forceDateEnabled && ` — ${forcedDate}${forcedTime ? ` à ${forcedTime.replace(':', ' h ')}` : ''}`}
             </div>
             {/* Composition après le panier (David, 2026-10-11) : savoir si c'est conforme avant de soumettre. */}
             <div className="flex flex-wrap gap-1.5 text-xs">

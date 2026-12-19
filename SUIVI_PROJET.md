@@ -19,6 +19,13 @@ qu'un second inventaire dérive silencieusement de la réalité comme celui qui 
 jusqu'au 2026-07-17 (encore `/admin/joueurs`, `/admin/poolers`, `/admin/rosters` comme pages
 admin courantes, alors que ces routes avaient été consolidées en pages hub à onglets).
 
+### 2026-12-19
+
+**[Fix] — Deuxième mouvement d'un joueur le même jour : date forcée intelligente + heure pour l'admin** (`lib/forcedEffectiveTime.ts`, `lib/rosterBatch.ts`, `lib/gameDayLock.ts`, `app/gestion-effectifs/actions.ts`, `GestionEffectifsManager.tsx`, `admin/effectifs/correction-actions.ts`, `CorrectionsManager.tsx`) :
+- Cas Vincent / Rakell (prod) : demande de LTIR (Kuemper) + ajout de Rakell au ballotage soumis le 18 à 16 h 09, approuvée à 18 h 54 ; le match de PIT commençait à 19 h. Rakell activé le 19 à 10 h 59. L'admin ne pouvait pas ramener l'activation au 18 : une date forcée valait toujours 8 h, donc *avant* l'ajout de 16 h 09 (`checkFutureRosterConflict` / « tombe entre l'ancienne et la nouvelle date » dans Corrections). Aucune règle « un mouvement par joueur par jour » dans le code.
+- Correctif (David : « les 3 ») : (A) date forcée sans heure = 8 h, sauf si un joueur du lot a déjà bougé plus tard ce jour-là chez ce pooler → 1 s après ce mouvement, avec avertissement ; (B) heure facultative pour l'admin (heure de l'Est) dans Gestion d'effectifs (`forcedTime`) et dans Corrections ; avertissement « match déjà commencé » limité aux matchs prévus avant cette heure ; (C) déjà possible : avec un LTIR dans le panier, tout le panier part avec la demande — indication ajoutée au bandeau du ballotage (« Ajouter (Actif) » + un joueur en réserve dans le même panier).
+- À faire après validation : corriger le lot de Rakell/Poitras du 19 (Corrections, date 2026-12-18 sans heure → placé à 16 h 09 min 22 s, avant le match de PIT de 19 h).
+
 ### 2026-12-14
 
 **[Feat] — Salaires fictifs dans la Simulation de la saison suivante** (`app/app/simulation/FictionalSalaries.tsx`, `useSimState.ts`, `SimulationTool.tsx`, `SimPanel.tsx`, `SimMobile.tsx`, `actions.ts`, `aide/AideTabs.tsx`) :

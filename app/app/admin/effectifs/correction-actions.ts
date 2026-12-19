@@ -25,6 +25,7 @@ import { journalActionType, JOURNAL_NOTES_BALLOTAGE, JOURNAL_NOTES_GESTION } fro
 import { isRookieProtected, type RookieTag } from '@/lib/rookieProtection'
 import { getEffectiveCap } from '@/lib/capUtils'
 import { validateRosterLimits } from '@/lib/rosterLimits'
+import { TIME_RE, etDateTimeToIso, placeAfterSameDayMoves, fmtEtTime } from '@/lib/forcedEffectiveTime'
 
 type Db = ReturnType<typeof createAdminClient>
 
@@ -242,24 +243,37 @@ async function conformityWarning(db: Db, poolerId: string, saisonId: number): Pr
 
 // ── 1. Changer la date effective ────────────────────────────────────────────────────────────
 
-export async function changeLotDateAction(transactionId: number, poolerId: string, newDate: string): Promise<{ error?: string }> {
+export async function changeLotDateAction(transactionId: number, poolerId: string, newDate: string, newTime?: string): Promise<{ error?: string; warning?: string }> {
   const auth = await requireAdmin()
   if ('error' in auth) return { error: auth.error }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate)) return { error: 'Date invalide.' }
+  if (newTime && !TIME_RE.test(newTime)) return { error: 'Heure invalide.' }
   const lot = await loadLot(transactionId, poolerId)
   if ('error' in lot) return { error: lot.error }
   const { db, tx, rows } = lot
+  const lotIds = new Set(rows.map(r => r.id))
 
-  // Sans heure : 8 h, heure de l'Est — avant tous les matchs de cette date (même convention que
-  // la date forcée de Gestion d'effectifs).
-  const newTs = `${newDate}T12:00:00Z`
+  // Avec une heure : celle-là (heure de l'Est). Sans heure : 8 h — avant tous les matchs de cette
+  // date —, ou juste après un autre mouvement d'un joueur du lot plus tard ce jour-là (David,
+  // 2026-12-19, même règle que la date forcée de Gestion d'effectifs).
+  let newTs: string
+  let placedAfter: string | null = null
+  if (newTime) {
+    newTs = etDateTimeToIso(newDate, newTime)
+  } else {
+    const others = lot.log
+      .filter(r => !lotIds.has(r.id) && rows.some(x => x.player_id === r.player_id))
+      .map(r => r.changed_at)
+    const placed = placeAfterSameDayMoves(newDate, others)
+    newTs = placed.ts
+    placedAfter = placed.after
+  }
   const oldTs = tx.created_at
   if (Date.parse(newTs) === Date.parse(oldTs)) return { error: 'C\'est déjà la date de ce lot.' }
   if (Date.parse(newTs) > Date.now() + 86_400_000) return { error: 'La date ne peut pas être dans le futur.' }
 
   // Ne jamais faire passer un mouvement par-dessus un autre mouvement du même joueur.
   const [lo, hi] = [Math.min(Date.parse(oldTs), Date.parse(newTs)), Math.max(Date.parse(oldTs), Date.parse(newTs))]
-  const lotIds = new Set(rows.map(r => r.id))
   const crossed = lot.log.filter(r =>
     !lotIds.has(r.id) && rows.some(x => x.player_id === r.player_id)
     && Date.parse(r.changed_at) >= lo && Date.parse(r.changed_at) <= hi)
@@ -285,9 +299,11 @@ export async function changeLotDateAction(transactionId: number, poolerId: strin
   }
   await db.from('transactions').update({ created_at: newTs }).eq('id', tx.id)
 
-  notifyPooler(poolerId, auth.userId, `L'admin a corrigé la date de ton mouvement du ${fmtDay(oldTs)} : il prend maintenant effet le ${fmtDay(newTs)}.`)
+  notifyPooler(poolerId, auth.userId, `L'admin a corrigé la date de ton mouvement du ${fmtDay(oldTs)} : il prend maintenant effet le ${fmtDay(newTs)} à ${fmtEtTime(newTs)}.`)
   revalidateAll()
-  return {}
+  return placedAfter
+    ? { warning: `Date corrigée. Un joueur du lot avait déjà bougé ce jour-là à ${fmtEtTime(placedAfter)} : le lot prend effet juste après, à ${fmtEtTime(newTs)}.` }
+    : {}
 }
 
 // ── 2. Changer le statut de destination d'un mouvement ─────────────────────────────────────

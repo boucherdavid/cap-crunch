@@ -895,8 +895,11 @@ existants) — pas des pages à part entière.
   sommant les game-logs dans la fenêtre `added_at → removed_at` ; si cette fenêtre ne reflète
   pas la vraie date du mouvement, les points sont mal attribués.
 - Une date forcée sans heure vaut `T12:00:00Z` (8 h, heure de l'Est) : elle prend effet **avant**
-  tous les matchs de cette date. Pas de saisie d'heure (David, 2026-10-13 — la règle du pool est par
-  journée). Dans Gestion d'effectifs, l'admin est averti si un match d'un joueur du panier est déjà
+  tous les matchs de cette date — **sauf** si un joueur du lot a déjà bougé plus tard ce jour-là chez
+  ce pooler : le lot est alors placé 1 s après ce mouvement (David, 2026-12-19 — cas Rakell : ballotage
+  à 16 h 09 puis activation en après-midi, que 8 h plaçait avant l'ajout). L'admin peut aussi saisir
+  une **heure** (heure de l'Est), dans Gestion d'effectifs (`forcedTime`) et dans Corrections.
+  Logique partagée : `lib/forcedEffectiveTime.ts` (`placeAfterSameDayMoves`, `etDateTimeToIso`). Dans Gestion d'effectifs, l'admin est averti si un match d'un joueur du panier est déjà
   commencé à cette date (`startedTeamsOnDate()`, `lib/gameDayLock.ts`) : le changement est alors
   rétroactif pour ce match, sans blocage.
 - **Match « commencé » = vraie mise au jeu** (David, 2026-11-09) : `gameState` de l'horaire LNH

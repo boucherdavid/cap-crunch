@@ -10,6 +10,7 @@ import { announceToPool, playerNames, poolerName } from '@/lib/poolAnnouncements
 import { computeTypeChangeAddedAt, checkFutureRosterConflict } from '@/lib/rosterTypeChange'
 import { computeBatchEffectiveDate, undoableDeactivations, REACTIVATION_DELAY_FILTER } from '@/lib/gameDayLock'
 import { isReactivationLocked, formatUnlockDay } from '@/lib/reactivationDelay'
+import { TIME_RE, etDateTimeToIso, forcedDayBounds, placeAfterSameDayMoves, fmtEtTime } from '@/lib/forcedEffectiveTime'
 import { getEffectiveCap } from '@/lib/capUtils'
 import { isRookieProtected, hasSignedContract, NO_CONTRACT_ERROR, type RookieTag } from '@/lib/rookieProtection'
 import { validateRosterLimits, getPlayerBucket, ACTIVE_LIMITS, type Bucket } from '@/lib/rosterLimits'
@@ -25,6 +26,9 @@ export type BatchInput = {
   saisonId: number
   actions: BatchActionInput[]
   forcedDate?: string
+  // Heure « HH:MM » (heure de l'Est) avec forcedDate, admin seulement (David, 2026-12-19). Sans
+  // elle : 8 h, ou juste après un autre mouvement du même jour (lib/forcedEffectiveTime.ts).
+  forcedTime?: string
   // Heure d'effet exacte (ISO), prioritaire sur forcedDate — approbation d'une demande de LTIR
   // (David, 2026-11-10) : l'heure calculée à la soumission, pas 8 h le jour de la soumission.
   forcedAt?: string
@@ -145,7 +149,8 @@ export async function runRosterBatch(
   // pré-saison et date forcée ont déjà leur propre date explicite, pas de now() ambigu ici.
   let deferredToTomorrow = false
   let liveEffectiveAt = new Date().toISOString()
-  if (!isPreseason && !input.forcedDate && !input.forcedAt) {
+  let lotPlayerIds: number[] = []
+  if (!isPreseason && !input.forcedAt) {
     const entryIdsToResolve = new Set<number>()
     const directPlayerIds: number[] = []
     for (const action of input.actions) {
@@ -162,17 +167,40 @@ export async function runRosterBatch(
       const { data: rows } = await db.from('pooler_rosters').select('id, player_id').in('id', Array.from(entryIdsToResolve))
       resolvedPlayerIds = (rows ?? []).map(r => r.player_id)
     }
-    const { effectiveAt, deferred } = await computeBatchEffectiveDate([...resolvedPlayerIds, ...directPlayerIds])
-    liveEffectiveAt = effectiveAt
-    deferredToTomorrow = deferred
+    lotPlayerIds = [...resolvedPlayerIds, ...directPlayerIds]
+    if (!input.forcedDate) {
+      const { effectiveAt, deferred } = await computeBatchEffectiveDate(lotPlayerIds)
+      liveEffectiveAt = effectiveAt
+      deferredToTomorrow = deferred
+    }
+  }
+
+  // Date forcée (admin) : heure donnée, sinon 8 h ou juste après un autre mouvement du même jour.
+  let forcedTs: string | null = null
+  let placedAfter: string | null = null
+  if (!isPreseason && !input.forcedAt && input.forcedDate) {
+    if (input.forcedTime && TIME_RE.test(input.forcedTime)) {
+      forcedTs = etDateTimeToIso(input.forcedDate, input.forcedTime)
+    } else {
+      const { start, end } = forcedDayBounds(input.forcedDate)
+      const ids = Array.from(new Set(lotPlayerIds))
+      const { data: sameDay } = ids.length > 0
+        ? await db.from('roster_change_log').select('changed_at')
+            .eq('pooler_id', input.poolerId).eq('pool_season_id', input.saisonId).in('player_id', ids)
+            .gte('changed_at', start).lt('changed_at', end)
+        : { data: [] as { changed_at: string }[] }
+      const placed = placeAfterSameDayMoves(input.forcedDate, (sameDay ?? []).map(r => r.changed_at))
+      forcedTs = placed.ts
+      placedAfter = placed.after
+    }
   }
 
   const changedAt = isPreseason
     ? `${saisonConfig!.saison_start_date}T12:00:00Z`
     : input.forcedAt
       ? new Date(input.forcedAt).toISOString()
-      : input.forcedDate
-      ? `${input.forcedDate}T12:00:00Z`
+      : forcedTs
+      ? forcedTs
       : liveEffectiveAt
 
   // Plancher pour computeTypeChangeAddedAt (David, 2026-09-21) — évite de reculer added_at à
@@ -199,6 +227,9 @@ export async function runRosterBatch(
   const warnings: string[] = []
   if (deferredToTomorrow) {
     warnings.push("Un des joueurs impliqués a déjà un match commencé aujourd'hui — ce mouvement sera effectif à compter de demain.")
+  }
+  if (placedAfter) {
+    warnings.push(`Un joueur du lot avait déjà bougé ce jour-là à ${fmtEtTime(placedAfter)} : le lot prend effet juste après, plutôt qu'à 8 h.`)
   }
 
   async function getEntry(entryId: number) {
