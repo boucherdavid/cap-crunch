@@ -39,3 +39,14 @@ export function fmtEtTime(iso: string): string {
   return new Date(iso).toLocaleTimeString('fr-CA', { timeZone: 'America/Toronto', hour: '2-digit', minute: '2-digit' })
     .replace(':', ' h ')
 }
+
+/**
+ * Heure forcée qui tombe pile sur un autre mouvement d'un joueur du lot (David, 2026-12-19) : deux
+ * mouvements au même instant n'ont pas d'ordre dans le classement. Décale d'une seconde au besoin.
+ */
+export function avoidSameInstant(ts: string, otherMoves: string[]): string {
+  const taken = new Set(otherMoves.map(t => Date.parse(t)))
+  let ms = Date.parse(ts)
+  while (taken.has(ms)) ms += 1000
+  return new Date(ms).toISOString()
+}

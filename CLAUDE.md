@@ -899,7 +899,8 @@ existants) — pas des pages à part entière.
   ce pooler : le lot est alors placé 1 s après ce mouvement (David, 2026-12-19 — cas Rakell : ballotage
   à 16 h 09 puis activation en après-midi, que 8 h plaçait avant l'ajout). L'admin peut aussi saisir
   une **heure** (heure de l'Est), dans Gestion d'effectifs (`forcedTime`) et dans Corrections.
-  Logique partagée : `lib/forcedEffectiveTime.ts` (`placeAfterSameDayMoves`, `etDateTimeToIso`). Dans Gestion d'effectifs, l'admin est averti si un match d'un joueur du panier est déjà
+  Jamais deux lots d'un pooler au même instant (ordre indéterminé au classement, lots fusionnés dans
+  Corrections) : décalé d'une seconde (`avoidSameInstant`). Logique partagée : `lib/forcedEffectiveTime.ts`. Dans Gestion d'effectifs, l'admin est averti si un match d'un joueur du panier est déjà
   commencé à cette date (`startedTeamsOnDate()`, `lib/gameDayLock.ts`) : le changement est alors
   rétroactif pour ce match, sans blocage.
 - **Match « commencé » = vraie mise au jeu** (David, 2026-11-09) : `gameState` de l'horaire LNH

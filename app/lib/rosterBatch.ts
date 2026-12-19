@@ -10,7 +10,8 @@ import { announceToPool, playerNames, poolerName } from '@/lib/poolAnnouncements
 import { computeTypeChangeAddedAt, checkFutureRosterConflict } from '@/lib/rosterTypeChange'
 import { computeBatchEffectiveDate, undoableDeactivations, REACTIVATION_DELAY_FILTER } from '@/lib/gameDayLock'
 import { isReactivationLocked, formatUnlockDay } from '@/lib/reactivationDelay'
-import { TIME_RE, etDateTimeToIso, forcedDayBounds, placeAfterSameDayMoves, fmtEtTime } from '@/lib/forcedEffectiveTime'
+import { TIME_RE, etDateTimeToIso, forcedDayBounds, placeAfterSameDayMoves, avoidSameInstant, fmtEtTime } from '@/lib/forcedEffectiveTime'
+import { localMidnightUTC } from '@/lib/dateRanges'
 import { getEffectiveCap } from '@/lib/capUtils'
 import { isRookieProtected, hasSignedContract, NO_CONTRACT_ERROR, type RookieTag } from '@/lib/rookieProtection'
 import { validateRosterLimits, getPlayerBucket, ACTIVE_LIMITS, type Bucket } from '@/lib/rosterLimits'
@@ -179,18 +180,20 @@ export async function runRosterBatch(
   let forcedTs: string | null = null
   let placedAfter: string | null = null
   if (!isPreseason && !input.forcedAt && input.forcedDate) {
+    const ids = Array.from(new Set(lotPlayerIds))
+    const dayStart = localMidnightUTC(input.forcedDate).toISOString()
+    const { end } = forcedDayBounds(input.forcedDate)
+    // Tous les mouvements du pooler ce jour-là : un lot = un instant unique (onglet Corrections).
+    const { data: sameDay } = await db.from('roster_change_log').select('player_id, changed_at')
+      .eq('pooler_id', input.poolerId).eq('pool_season_id', input.saisonId)
+      .gte('changed_at', dayStart).lt('changed_at', end)
+    const allTs = (sameDay ?? []).map(r => r.changed_at)
+    const lotTs = (sameDay ?? []).filter(r => ids.includes(r.player_id)).map(r => r.changed_at)
     if (input.forcedTime && TIME_RE.test(input.forcedTime)) {
-      forcedTs = etDateTimeToIso(input.forcedDate, input.forcedTime)
+      forcedTs = avoidSameInstant(etDateTimeToIso(input.forcedDate, input.forcedTime), allTs)
     } else {
-      const { start, end } = forcedDayBounds(input.forcedDate)
-      const ids = Array.from(new Set(lotPlayerIds))
-      const { data: sameDay } = ids.length > 0
-        ? await db.from('roster_change_log').select('changed_at')
-            .eq('pooler_id', input.poolerId).eq('pool_season_id', input.saisonId).in('player_id', ids)
-            .gte('changed_at', start).lt('changed_at', end)
-        : { data: [] as { changed_at: string }[] }
-      const placed = placeAfterSameDayMoves(input.forcedDate, (sameDay ?? []).map(r => r.changed_at))
-      forcedTs = placed.ts
+      const placed = placeAfterSameDayMoves(input.forcedDate, lotTs)
+      forcedTs = avoidSameInstant(placed.ts, allTs)
       placedAfter = placed.after
     }
   }

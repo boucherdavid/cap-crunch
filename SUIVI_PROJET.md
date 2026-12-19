@@ -31,6 +31,11 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Correctif : une mise sur LTIR d'un actif dans le lot donne toujours un crédit (sans exiger les 2 sources : la mise sur LTIR a déjà ses propres règles ou l'approbation). Même calcul à l'écran (`cartMoves` inclut les LTIR, `blockedReactivations`).
 - Note : l'override_note déjà inscrit sur le lot d'Eklund reste dans l'historique (fausse alerte, sans effet sur les points).
 
+**[Fix] — Deux lots au même instant (Vincent, 18 déc.)** (`lib/forcedEffectiveTime.ts` `avoidSameInstant`, `lib/rosterBatch.ts`, `admin/effectifs/correction-actions.ts`) :
+- En prod, deux lots forcés au 18 déc. 8 h 10 min 00 s : n° 339 (Rakell actif, Poitras en réserve) et n° 340 (Rakell sur LTIR, Eklund actif). Même instant → ordre indéterminé dans `statusAtFromEvents` (Rakell pouvait rester compté actif), et Corrections fusionnait les deux lots (un lot = un instant).
+- Données corrigées en prod : lot 340 décalé à 8 h 10 min 01 s (roster_change_log 668-669, transaction 340), `override_note` (fausse alerte Eklund) effacé.
+- Garde-fou : une heure forcée (ou 8 h / placement automatique) qui tombe pile sur un autre mouvement du pooler ce jour-là est décalée d'une seconde, dans Gestion d'effectifs et dans Corrections.
+
 ### 2026-12-14
 
 **[Feat] — Salaires fictifs dans la Simulation de la saison suivante** (`app/app/simulation/FictionalSalaries.tsx`, `useSimState.ts`, `SimulationTool.tsx`, `SimPanel.tsx`, `SimMobile.tsx`, `actions.ts`, `aide/AideTabs.tsx`) :

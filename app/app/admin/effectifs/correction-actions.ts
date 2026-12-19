@@ -25,7 +25,7 @@ import { journalActionType, JOURNAL_NOTES_BALLOTAGE, JOURNAL_NOTES_GESTION } fro
 import { isRookieProtected, type RookieTag } from '@/lib/rookieProtection'
 import { getEffectiveCap } from '@/lib/capUtils'
 import { validateRosterLimits } from '@/lib/rosterLimits'
-import { TIME_RE, etDateTimeToIso, placeAfterSameDayMoves, fmtEtTime } from '@/lib/forcedEffectiveTime'
+import { TIME_RE, etDateTimeToIso, placeAfterSameDayMoves, avoidSameInstant, fmtEtTime } from '@/lib/forcedEffectiveTime'
 
 type Db = ReturnType<typeof createAdminClient>
 
@@ -258,14 +258,16 @@ export async function changeLotDateAction(transactionId: number, poolerId: strin
   // 2026-12-19, même règle que la date forcée de Gestion d'effectifs).
   let newTs: string
   let placedAfter: string | null = null
+  const others = lot.log
+    .filter(r => !lotIds.has(r.id) && rows.some(x => x.player_id === r.player_id))
+    .map(r => r.changed_at)
+  // Instant libre pour tout le pooler : un lot = un instant unique.
+  const allOthers = lot.log.filter(r => !lotIds.has(r.id)).map(r => r.changed_at)
   if (newTime) {
-    newTs = etDateTimeToIso(newDate, newTime)
+    newTs = avoidSameInstant(etDateTimeToIso(newDate, newTime), allOthers)
   } else {
-    const others = lot.log
-      .filter(r => !lotIds.has(r.id) && rows.some(x => x.player_id === r.player_id))
-      .map(r => r.changed_at)
     const placed = placeAfterSameDayMoves(newDate, others)
-    newTs = placed.ts
+    newTs = avoidSameInstant(placed.ts, allOthers)
     placedAfter = placed.after
   }
   const oldTs = tx.created_at
