@@ -22,8 +22,9 @@ function moveText(m: CorrectionMove) {
 }
 
 // Corrections de mouvements déjà faits par les poolers (David, 2026-11-05) — voir correction-actions.ts.
-export default function CorrectionsManager({ poolers, saisonId }: { poolers: { id: string; name: string }[]; saisonId: number }) {
-  const [poolerId, setPoolerId] = useState('')
+export default function CorrectionsManager({ poolers, saisonId, initialPoolerId }: { poolers: { id: string; name: string }[]; saisonId: number; initialPoolerId?: string }) {
+  // Pooler présélectionné par ?pooler= (lien de l'avis « Mise sur LTIR », David, 2026-12-20).
+  const [poolerId, setPoolerId] = useState(initialPoolerId && poolers.some(p => p.id === initialPoolerId) ? initialPoolerId : '')
   const [lots, setLots] = useState<CorrectionLot[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState<number | null>(null)

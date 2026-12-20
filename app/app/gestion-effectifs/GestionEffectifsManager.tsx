@@ -147,6 +147,12 @@ function blockedReactivations(roster: RosterForPooler | null, moves: StatusMove[
   return blocked
 }
 
+// Mise sur LTIR sans approbation (David, 2026-12-20) : joueur admissible en ce moment (badge vert).
+function isLtirDirect(item: CartItem): boolean {
+  return (item.type === 'ltir' || item.type === 'ltir_sign')
+    && !!item.ltirEntry?.injury?.eligible && !item.ltirEntry.injury.backInAction
+}
+
 function cartMoves(cart: CartItem[]): StatusMove[] {
   const moves: StatusMove[] = []
   for (const item of cart) {
@@ -507,6 +513,7 @@ export default function GestionEffectifsManager({
   const [error, setError]   = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
   const [successIsRequest, setSuccessIsRequest] = useState(false)
+  const [successLtirDirect, setSuccessLtirDirect] = useState(false)
   const [submitWarning, setSubmitWarning] = useState<string | null>(null)
   const [historyRefresh, setHistoryRefresh] = useState(0)
 
@@ -831,9 +838,14 @@ export default function GestionEffectifsManager({
       // Depuis le 2026-10-11 (David) : avec un LTIR dans le panier, TOUT le panier attend
       // l'approbation et s'applique d'un coup, validé sur l'état final — le reste du panier
       // dépend souvent du LTIR (ex. : activer un réserviste pour combler le poste).
+      // Depuis le 2026-12-20 (David) : joueur admissible au LTIR (badge vert) → effet immédiat, sans
+      // approbation ; l'admin est avisé et corrige au besoin. Seul un joueur pas admissible passe
+      // encore par une demande. Le serveur revérifie l'admissibilité (lib/rosterBatch.ts).
       const ltirItems = !isAdmin ? cart.filter(c => c.type === 'ltir' || c.type === 'ltir_sign') : []
-      if (ltirItems.length > 1) { setError('Une seule mise sur LTIR par demande : soumets-les séparément.'); return }
-      const ltirItem = ltirItems[0]
+      const needsApproval = ltirItems.some(c => !isLtirDirect(c))
+      if (needsApproval && ltirItems.length > 1) { setError('Une seule mise sur LTIR par demande : soumets-les séparément.'); return }
+      const ltirItem = needsApproval ? ltirItems[0] : undefined
+      const ltirDirect = !needsApproval && ltirItems.length > 0
       const otherItems = cart.filter(c => c !== ltirItem)
 
       if (ltirItem?.ltirEntry) {
@@ -858,6 +870,7 @@ export default function GestionEffectifsManager({
       }
 
       setSuccessIsRequest(!!ltirItem)
+      setSuccessLtirDirect(ltirDirect)
       setSuccess(true)
       refreshPoolerTodo()  // ballotage complété, joueur revenu de LTIR, demande de LTIR soumise…
       setCart([])
@@ -1146,7 +1159,7 @@ export default function GestionEffectifsManager({
     .filter(a => isAdmin || !a.adminOnly)
     .filter(a => !scheduleMode || a.type === 'change_status')
     .map(a => (!isAdmin && (a.type === 'ltir' || a.type === 'ltir_sign'))
-      ? { ...a, description: `${a.description} (approbation admin requise)` }
+      ? { ...a, description: `${a.description} (approbation si non admissible)` }
       : a)
   // La liste de poolers n'est fournie que par le hub admin (/admin/effectifs) — la page
   // personnelle (/gestion-effectifs) n'agit jamais que sur son propre pooler, même pour
@@ -1419,6 +1432,21 @@ export default function GestionEffectifsManager({
         </div>
       )}
 
+      {/* Mise sur LTIR : immédiate si admissible, sinon demande (David, 2026-12-20) */}
+      {!isAdmin && cart.some(c => c.type === 'ltir' || c.type === 'ltir_sign') && (
+        cart.filter(c => c.type === 'ltir' || c.type === 'ltir_sign').every(isLtirDirect)
+          ? (
+            <p className="text-sm text-blue-900 bg-blue-50 border border-blue-200 rounded-lg px-4 py-3">
+              Joueur admissible au LTIR : tout le panier s&apos;applique tout de suite, sans approbation. L&apos;admin en est avisé et pourrait corriger la mise sur LTIR advenant un bogue.
+            </p>
+          )
+          : (
+            <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
+              Ce joueur n&apos;est pas admissible au LTIR en ce moment : ton panier sera envoyé comme demande à l&apos;admin, qui décidera.
+            </p>
+          )
+      )}
+
       {/* Submit */}
       {cart.length > 0 && (
         <div className="bg-white rounded-lg shadow p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
@@ -1467,7 +1495,9 @@ export default function GestionEffectifsManager({
         <div className="bg-green-50 border border-green-200 rounded-lg p-4 text-sm text-green-700">
           {successIsRequest
             ? "✓ Demande envoyée à l'admin. Tout le panier s'appliquera d'un coup à l'approbation."
-            : '✓ Mouvements appliqués avec succès.'}
+            : successLtirDirect
+              ? "✓ Mouvements appliqués, mise sur LTIR comprise. L'admin en est avisé et pourrait la corriger advenant un bogue."
+              : '✓ Mouvements appliqués avec succès.'}
         </div>
       )}
       {scheduleSuccess && <div className="bg-green-50 border border-green-200 rounded-lg p-4 text-sm text-green-700">✓ {scheduleSuccess}</div>}

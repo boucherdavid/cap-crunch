@@ -1942,6 +1942,13 @@ cherchait encore une `signature_agent_libre` avec `old_type='ltir'` (ancienne fo
 le type brut s'affiche.
 
 **Demandes de mise sur LTIR (`ltir_requests`) — David, 2026-09-23 (suite) :**
+- **Sans approbation si admissible (David, 2026-12-20)** — remplace « tout LTIR d'un pooler passe par
+  une demande » ci-dessous : joueur admissible en ce moment (badge vert, `injury.eligible` et pas
+  `backInAction`) → tout le panier s'applique tout de suite par `submitBatchAction` (12/6/2, plafond,
+  délais, budget de signatures comme d'habitude). Le serveur revérifie (`lib/rosterBatch.ts`, sauf
+  `dryRun` des demandes). Avis dédié aux admins, push + courriel « Mise sur LTIR », lien vers
+  `/admin/effectifs?tab=corrections&pooler=<id>` (`lib/adminRosterNotice.ts`). Pas admissible → demande
+  d'approbation comme avant (`isLtirDirect()`, `GestionEffectifsManager.tsx`). Pré-saison : inchangé.
 - **Actif ou réserviste (David, 2026-10-01)** — remplace « un actif » dans les points ci-dessous :
   les deux peuvent être mis sur LTIR (demande, boutons pré-saison, Gestion d'effectifs). Avec
   LTIR + signature, le remplaçant prend le statut du joueur remplacé. **Retour de LTIR** : statut

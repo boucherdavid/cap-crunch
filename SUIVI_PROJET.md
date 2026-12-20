@@ -19,6 +19,14 @@ qu'un second inventaire dérive silencieusement de la réalité comme celui qui 
 jusqu'au 2026-07-17 (encore `/admin/joueurs`, `/admin/poolers`, `/admin/rosters` comme pages
 admin courantes, alors que ces routes avaient été consolidées en pages hub à onglets).
 
+### 2026-12-20
+
+**[Feat] — Mise sur LTIR sans approbation quand le joueur est admissible** (`lib/rosterBatch.ts`, `lib/adminRosterNotice.ts`, `gestion-effectifs/GestionEffectifsManager.tsx`, `admin/effectifs/CorrectionsManager.tsx`, `admin/effectifs/page.tsx`, `admin/communaute/NotificationsList.tsx`, `aide/LtirRulesContent.tsx`) :
+- Demande de David : l'approbation retardait les poolers. Joueur admissible (badge vert) → le panier s'applique tout de suite ; pas admissible → demande d'approbation comme avant (option A choisie par David).
+- Le serveur revérifie l'admissibilité pour un pooler (jamais vérifiée avant, puisque seul l'admin appliquait un LTIR) ; exception pour le `dryRun` des demandes.
+- Message au pooler avant et après la soumission : l'admin est avisé et pourrait corriger advenant un bogue. Avis dédié aux admins (push + courriel « Mise sur LTIR ») avec lien vers Corrections, pooler présélectionné (`?pooler=`). Classé « Mouvements » dans la liste des notifications.
+- `/aide` (Règlements → Blessures et LTIR) mis à jour.
+
 ### 2026-12-19
 
 **[Fix] — Deuxième mouvement d'un joueur le même jour : date forcée intelligente + heure pour l'admin** (`lib/forcedEffectiveTime.ts`, `lib/rosterBatch.ts`, `lib/gameDayLock.ts`, `app/gestion-effectifs/actions.ts`, `GestionEffectifsManager.tsx`, `admin/effectifs/correction-actions.ts`, `CorrectionsManager.tsx`) :

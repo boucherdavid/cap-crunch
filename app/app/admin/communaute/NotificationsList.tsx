@@ -12,7 +12,7 @@ type Kind = 'approbations' | 'mouvements' | 'ballotage' | 'salaires' | 'ltir' | 
 
 const KINDS: { id: Kind; label: string; badge: string; match: RegExp }[] = [
   { id: 'approbations',  label: 'Approbations',        badge: 'bg-blue-100 text-blue-700',       match: /à approuver|Discussion partagée/i },
-  { id: 'mouvements',    label: 'Mouvements',          badge: 'bg-violet-100 text-violet-700',   match: /Mouvement d.alignement/i },
+  { id: 'mouvements',    label: 'Mouvements',          badge: 'bg-violet-100 text-violet-700',   match: /Mouvement d.alignement|Mise sur LTIR/i },
   { id: 'ballotage',     label: 'Ballotage',           badge: 'bg-amber-100 text-amber-700',     match: /ballotage/i },
   { id: 'salaires',      label: 'Salaires modifiés',   badge: 'bg-rose-100 text-rose-700',       match: /Salaires modifiés/i },
   { id: 'ltir',          label: 'Retours de LTIR',     badge: 'bg-red-100 text-red-700',         match: /retour de LTIR/i },

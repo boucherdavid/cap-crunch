@@ -175,7 +175,7 @@ export default async function AdminEffectifsPage({
       {activeTab === 'corrections' && (
         <div className="max-w-5xl">
           {saisonCorrId
-            ? <CorrectionsManager poolers={poolersCorr} saisonId={saisonCorrId} />
+            ? <CorrectionsManager poolers={poolersCorr} saisonId={saisonCorrId} initialPoolerId={activeTab === 'corrections' ? sp.pooler : undefined} />
             : <p className="text-sm text-gray-500">Aucune saison régulière active.</p>}
         </div>
       )}

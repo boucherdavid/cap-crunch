@@ -302,6 +302,22 @@ export async function runRosterBatch(
       if (injury && !injury.backInAction) injuredOutCredits++
     }
 
+    // Mise sur LTIR sans approbation (David, 2026-12-20) : un pooler peut mettre lui-même un joueur
+    // sur LTIR, effet immédiat, seulement s'il est admissible en ce moment (badge vert). Sinon, il
+    // passe par une demande d'approbation (lib/ltirRequests.ts, qui valide son panier en dryRun —
+    // d'où l'exception). L'admin est avisé (lib/adminRosterNotice.ts) et corrige au besoin.
+    if (!isAdmin && !input.dryRun) {
+      const byEntry = new Map(rows.map(r => [r.id, r]))
+      for (const a of input.actions) {
+        if ((a.type !== 'ltir' && a.type !== 'ltir_sign') || !a.ltirEntryId) continue
+        const r = byEntry.get(a.ltirEntryId)
+        const injury = r ? injuries.get(r.player_id) : undefined
+        if (!r || !injury?.eligible || injury.backInAction) {
+          return { error: `${r ? await nameOf(r.player_id) : 'Ce joueur'} n'est pas admissible au LTIR en ce moment : fais plutôt une demande d'approbation à l'admin.` }
+        }
+      }
+    }
+
     // Durée minimale sur LTIR (David, 2026-11-08 — cas Levi) : un joueur mis sur LTIR y reste au
     // moins `duree_min_ltir_jours` jours civils (heure de l'Est), même s'il rejoue. Seule exception :
     // le même lot met sur LTIR un joueur de la même position, admissible au LTIR (badge vert) —
