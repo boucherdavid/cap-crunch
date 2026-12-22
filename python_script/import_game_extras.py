@@ -2,9 +2,9 @@
 Tirs bloqués et mises au jeu par joueur et par match — simulateur de barème (David, 2026-12-22,
 docs/nouveau_bareme_pointage.md, page /admin/donnees?tab=bareme).
 
-Remplit les colonnes blocked_shots, faceoff_wins, faceoff_losses des lignes player_game_logs
+Remplit les colonnes blocked_shots, faceoff_wins, faceoff_losses, hits, shots des lignes player_game_logs
 DÉJÀ présentes (saison régulière de la saison active) : ne crée jamais de ligne.
-  - tirs bloqués : boxscore de la LNH (blockedShots) ;
+  - tirs bloqués, mises en échec, tirs au but : boxscore de la LNH (blockedShots, hits, sog) ;
   - mises au jeu : play-by-play (winningPlayerId / losingPlayerId de chaque mise au jeu) — le
     boxscore ne donne qu'un pourcentage.
 
@@ -35,7 +35,7 @@ load_dotenv(os.path.join(BASE_DIR, '.env.staging'), override=True)
 NHL_WEB = 'https://api-web.nhle.com'
 GAME_TYPE = 2
 PAUSE_SECONDS = 0.2
-EXTRA_FIELDS = ['blocked_shots', 'faceoff_wins', 'faceoff_losses']
+EXTRA_FIELDS = ['blocked_shots', 'faceoff_wins', 'faceoff_losses', 'hits', 'shots']
 
 
 def get_json(url: str) -> dict:
@@ -73,7 +73,7 @@ def season_games(nhl_season: int, first_day: str, last_day: str) -> list[dict]:
 
 def game_extras(game_id: int) -> dict[int, dict]:
     """nhl_id → {blocked_shots, faceoff_wins, faceoff_losses} pour un match."""
-    out: dict[int, dict] = defaultdict(lambda: {'blocked_shots': 0, 'faceoff_wins': 0, 'faceoff_losses': 0})
+    out: dict[int, dict] = defaultdict(lambda: {'blocked_shots': 0, 'faceoff_wins': 0, 'faceoff_losses': 0, 'hits': 0, 'shots': 0})
     box = get_json(f'{NHL_WEB}/v1/gamecenter/{game_id}/boxscore')
     for side in ('homeTeam', 'awayTeam'):
         team = box.get('playerByGameStats', {}).get(side, {})
@@ -81,6 +81,8 @@ def game_extras(game_id: int) -> dict[int, dict]:
             for p in team.get(slot, []):
                 if p.get('playerId'):
                     out[p['playerId']]['blocked_shots'] = int(p.get('blockedShots', 0) or 0)
+                    out[p['playerId']]['hits'] = int(p.get('hits', 0) or 0)
+                    out[p['playerId']]['shots'] = int(p.get('sog', 0) or 0)
     pbp = get_json(f'{NHL_WEB}/v1/gamecenter/{game_id}/play-by-play')
     for play in pbp.get('plays', []):
         if play.get('typeDescKey') != 'faceoff':

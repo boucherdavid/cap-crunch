@@ -27,6 +27,12 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Onglet « Simulateur de barème » de `/admin/donnees` (staging et local seulement) : formulaire de pondérations (défauts du document : 0,25 / 0,25 / 0,1 / 0), classement simulé vs actuel (points, rangs, part tirs bloqués / mises au jeu), joueurs qui gagnent le plus et le moins.
 - Données : 3 colonnes ajoutées à `player_game_logs` (migration staging seulement) ; `import_game_extras.py` (dry-run / `--apply`, lit toujours `.env.staging`) les remplit : tirs bloqués du boxscore, mises au jeu du play-by-play (le boxscore n'a qu'un pourcentage). Vérifié sur un match (J.T. Miller 9-10, 36 joueurs).
 
+**[Feat] — Simulateur de barème : buts, mises en échec, tirs au but** (`lib/standings.ts`, `BaremeComparison.tsx`, `import_game_extras.py`, `supabase_migrations/game_logs_bareme_extras_2.sql`) :
+- Demande de David. Chaque statistique a maintenant une pondération défenseur et une attaquant (`ScoringSimulation = { D, F }`, `simulatedBreakdown()`) : bonus par but (en plus du point), tir bloqué, mise en échec, tir au but, mise au jeu nette, mise au jeu gagnée. Défauts = barème proposé (0,25 TB, 0,1 MAJ nette A), les nouvelles à 0. Valeurs négatives permises.
+- Classement : une colonne par statistique active. Joueurs : B, TB, MÉ, tirs, MAJ nettes.
+- Données : colonnes `hits`, `shots` (migration 2, staging), lues dans le boxscore (`hits`, `sog`).
+- Import des données de staging fait le 22 déc. (589 matchs, 15 164 relevés).
+
 ### 2026-12-20
 
 **[Feat] — Mise sur LTIR sans approbation quand le joueur est admissible** (`lib/rosterBatch.ts`, `lib/adminRosterNotice.ts`, `gestion-effectifs/GestionEffectifsManager.tsx`, `admin/effectifs/CorrectionsManager.tsx`, `admin/effectifs/page.tsx`, `admin/communaute/NotificationsList.tsx`, `aide/LtirRulesContent.tsx`) :

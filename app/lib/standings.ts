@@ -12,16 +12,42 @@ function etDay(ms: number): string {
 }
 
 /**
- * Barème simulé (David, 2026-12-22 — docs/nouveau_bareme_pointage.md) : points de plus par tir
- * bloqué et par mise au jeu, s'ajoutant au pointage du pool. Seulement pour la page de comparaison
- * de staging (/admin/bareme) : le classement officiel ne passe jamais ce paramètre, et les colonnes
- * lues ici (blocked_shots, faceoff_wins, faceoff_losses) n'existent qu'en staging.
+ * Barème simulé (David, 2026-12-22 — docs/nouveau_bareme_pointage.md) : points de plus par
+ * statistique, s'ajoutant au pointage du pool, avec une pondération pour les défenseurs et une pour
+ * les attaquants (gardiens inchangés). Seulement pour la page de comparaison de staging
+ * (/admin/donnees?tab=bareme) : le classement officiel ne passe jamais ce paramètre, et les colonnes
+ * lues ici (blocked_shots, faceoff_wins, faceoff_losses, hits, shots) n'existent qu'en staging.
  */
-export type ScoringSimulation = {
-  blockedShotD: number   // par tir bloqué, défenseur
-  blockedShotF: number   // par tir bloqué, attaquant
-  faceoffNetF: number    // par mise au jeu nette (gagnées − perdues), attaquant
-  faceoffWinF: number    // par mise au jeu gagnée, attaquant (variante simple)
+export type SimWeights = {
+  goal: number        // bonus par but, en plus du point
+  blockedShot: number
+  hit: number         // mise en échec
+  shot: number        // tir au but
+  faceoffNet: number  // mise au jeu nette (gagnées − perdues)
+  faceoffWin: number  // mise au jeu gagnée (variante simple)
+}
+export type ScoringSimulation = { D: SimWeights; F: SimWeights }
+
+export type SimStats = { goals: number; blockedShots: number; hits: number; shots: number; faceoffWins: number; faceoffLosses: number }
+
+/** Points de plus d'un bloc de stats, par statistique (pour la ventilation de la page). */
+export function simulatedBreakdown(position: string, st: SimStats, sim: ScoringSimulation): Record<keyof SimWeights, number> {
+  const p = (position ?? '').toUpperCase()
+  const zero = { goal: 0, blockedShot: 0, hit: 0, shot: 0, faceoffNet: 0, faceoffWin: 0 }
+  if (p.includes('G')) return zero
+  const w = p.includes('D') ? sim.D : sim.F
+  return {
+    goal: st.goals * w.goal,
+    blockedShot: st.blockedShots * w.blockedShot,
+    hit: st.hits * w.hit,
+    shot: st.shots * w.shot,
+    faceoffNet: (st.faceoffWins - st.faceoffLosses) * w.faceoffNet,
+    faceoffWin: st.faceoffWins * w.faceoffWin,
+  }
+}
+
+function simulatedExtra(position: string, st: SimStats, sim: ScoringSimulation): number {
+  return Object.values(simulatedBreakdown(position, st, sim)).reduce((a, b) => a + b, 0)
 }
 
 export type PeriodContrib = {
@@ -54,9 +80,7 @@ export type PlayerContrib = {
   addedAt: string | null
   periods: PeriodContrib[]  // une entrée par fenêtre d'activation (>1 si trade + re-acquisition)
   // Barème simulé seulement : totaux des périodes actives et points qu'ils ajoutent.
-  blockedShots?: number
-  faceoffWins?: number
-  faceoffLosses?: number
+  simStats?: SimStats
   extraPoints?: number
 }
 
@@ -91,12 +115,6 @@ function calcPoints(s: StatBlock, pts: ScoringPts): number {
     s.goalie_otl      * pts.goalie_otl +
     s.goalie_shutouts * pts.goalie_shutout
   )
-}
-
-function simulatedExtra(bucket: 'G' | 'D' | 'F', blocked: number, foWins: number, foLosses: number, sim: ScoringSimulation): number {
-  if (bucket === 'G') return 0
-  if (bucket === 'D') return blocked * sim.blockedShotD
-  return blocked * sim.blockedShotF + (foWins - foLosses) * sim.faceoffNetF + foWins * sim.faceoffWinF
 }
 
 /** "2025-26" → 20252026 */
@@ -162,10 +180,12 @@ type GameLogRow = {
   blocked_shots?: number
   faceoff_wins?: number
   faceoff_losses?: number
+  hits?: number
+  shots?: number
 }
 
 const GAME_LOG_COLUMNS = 'player_id, game_start_time, goals, assists, goalie_wins, goalie_otl, goalie_shutouts'
-const GAME_LOG_COLUMNS_SIM = `${GAME_LOG_COLUMNS}, blocked_shots, faceoff_wins, faceoff_losses`
+const GAME_LOG_COLUMNS_SIM = `${GAME_LOG_COLUMNS}, blocked_shots, faceoff_wins, faceoff_losses, hits, shots`
 
 export type DateRange = { from: string; to: string }  // ISO — from inclusif, to exclusif
 
@@ -413,9 +433,7 @@ export async function buildStandings(supabase: any, seasonId: string | number, r
     const logs = logsByPlayer.get(player.id) ?? []
     const periods: PeriodContrib[] = []
     const key = `${pooler.id}::${player.id}`
-    const posUpper = (player.position ?? '').toUpperCase()
-    const bucket = posUpper.includes('G') ? 'G' : posUpper.includes('D') ? 'D' : 'F'
-    let blockedShots = 0, faceoffWins = 0, faceoffLosses = 0
+    const simTotal: SimStats = { goals: 0, blockedShots: 0, hits: 0, shots: 0, faceoffWins: 0, faceoffLosses: 0 }
 
     for (const row of rows) {
       const addedAt  = row.added_at  ? new Date(row.added_at)  : null
@@ -430,15 +448,18 @@ export async function buildStandings(supabase: any, seasonId: string | number, r
       for (const seg of segments) {
         const earned: StatBlock = { goals: 0, assists: 0, goalie_wins: 0, goalie_otl: 0, goalie_shutouts: 0 }
         let gamesPlayed = 0
-        let segBlocked = 0, segFoWins = 0, segFoLosses = 0
+        const segSim: SimStats = { goals: 0, blockedShots: 0, hits: 0, shots: 0, faceoffWins: 0, faceoffLosses: 0 }
 
         for (const gl of logs) {
           const gameTime = new Date(gl.game_start_time).getTime()
           if (gameTime <= seg.start) continue
           if (seg.end !== null && gameTime > seg.end) continue
-          segBlocked  += gl.blocked_shots ?? 0
-          segFoWins   += gl.faceoff_wins ?? 0
-          segFoLosses += gl.faceoff_losses ?? 0
+          segSim.goals         += gl.goals
+          segSim.blockedShots  += gl.blocked_shots ?? 0
+          segSim.hits          += gl.hits ?? 0
+          segSim.shots         += gl.shots ?? 0
+          segSim.faceoffWins   += gl.faceoff_wins ?? 0
+          segSim.faceoffLosses += gl.faceoff_losses ?? 0
           earned.goals           += gl.goals
           earned.assists         += gl.assists
           earned.goalie_wins     += gl.goalie_wins
@@ -447,9 +468,7 @@ export async function buildStandings(supabase: any, seasonId: string | number, r
           gamesPlayed++
         }
 
-        blockedShots += segBlocked
-        faceoffWins += segFoWins
-        faceoffLosses += segFoLosses
+        for (const k of Object.keys(simTotal) as (keyof SimStats)[]) simTotal[k] += segSim[k]
         periods.push({
           goals:           earned.goals,
           assists:         earned.assists,
@@ -457,7 +476,7 @@ export async function buildStandings(supabase: any, seasonId: string | number, r
           goalie_otl:      earned.goalie_otl,
           goalie_shutouts: earned.goalie_shutouts,
           gamesPlayed,
-          points:          calcPoints(earned, pts) + (simulation ? simulatedExtra(bucket, segBlocked, segFoWins, segFoLosses, simulation) : 0),
+          points:          calcPoints(earned, pts) + (simulation ? simulatedExtra(player.position, segSim, simulation) : 0),
           addedAt:         new Date(seg.start).toISOString(),
           removedAt:       seg.end !== null ? new Date(seg.end).toISOString() : null,
         })
@@ -513,8 +532,8 @@ export async function buildStandings(supabase: any, seasonId: string | number, r
       addedAt:        rows[0].added_at ?? null,  // première activation
       periods,
       ...(simulation ? {
-        blockedShots, faceoffWins, faceoffLosses,
-        extraPoints: simulatedExtra(bucket, blockedShots, faceoffWins, faceoffLosses, simulation),
+        simStats: simTotal,
+        extraPoints: simulatedExtra(player.position, simTotal, simulation),
       } : {}),
     })
   }

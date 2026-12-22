@@ -29,7 +29,7 @@ const TABS = getAppEnv() === 'production' ? BASE_TABS : [...BASE_TABS, { id: 'ba
 export default async function AdminDonneesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; year?: string; bd?: string; bf?: string; fn?: string; fw?: string }>
+  searchParams: Promise<Record<string, string | undefined>>
 }) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
