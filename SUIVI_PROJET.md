@@ -38,6 +38,10 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Saison complète du joueur (pas les périodes actives du pool) ; rangs actuel/simulé par position (attaquants, défenseurs), écart ; propriétaire ou « Disponible ». Filtres dans le navigateur : position, matchs minimum (10), rythme de 82 matchs, 200 premiers ou tous ; tri par colonne.
 - `simulatedBreakdown` et types sortis dans `lib/scoringSimulation.ts` (module pur, utilisable côté client) ; `lib/standings.ts` les réexporte.
 
+**[Analyse + Feat] — Barème recommandé et « mise au jeu nette, seulement si positive »** (`lib/scoringSimulation.ts`, `BaremeComparison.tsx`) :
+- Analyse sur 650 patineurs 2026-27 (min. 15 PJ, rythme 82), bassin = postes actifs du pool (96 A, 48 D), 15 barèmes testés. Le barème du document fait tomber Jack Hughes du 6e au 34e rang (mises au jeu nettes négatives). Recommandé : TB 0,3 (D) / 0,15 (A), mise au jeu nette seulement si positive 0,1 (A) → 11 A et 10 D entrent dans le bassin, pire rang d'un top 10 : 20e (A) / 19e (D). Mises en échec écartées (top 10 jusqu'au 45e rang avec 0,1), tirs et bonus par but écartés (récompensent l'offensive).
+- Simulateur : nouvelle ligne « Mise au jeu nette, seulement si positive » (`faceoffNetPos`) et lien « Barème recommandé (22 déc.) » qui préremplit le formulaire.
+
 ### 2026-12-20
 
 **[Feat] — Mise sur LTIR sans approbation quand le joueur est admissible** (`lib/rosterBatch.ts`, `lib/adminRosterNotice.ts`, `gestion-effectifs/GestionEffectifsManager.tsx`, `admin/effectifs/CorrectionsManager.tsx`, `admin/effectifs/page.tsx`, `admin/communaute/NotificationsList.tsx`, `aide/LtirRulesContent.tsx`) :

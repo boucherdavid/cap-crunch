@@ -14,8 +14,13 @@ const STATS: { key: keyof SimWeights; label: string; param: string; defaultD: nu
   { key: 'hit',         label: 'Mise en échec',                  param: 'hit',  defaultD: 0,    defaultF: 0 },
   { key: 'shot',        label: 'Tir au but',                     param: 'sog',  defaultD: 0,    defaultF: 0 },
   { key: 'faceoffNet',  label: 'Mise au jeu nette (gagnées − perdues)', param: 'fon', defaultD: 0, defaultF: 0.1 },
+  { key: 'faceoffNetPos', label: 'Mise au jeu nette, seulement si positive', param: 'fonp', defaultD: 0, defaultF: 0 },
   { key: 'faceoffWin',  label: 'Mise au jeu gagnée',             param: 'fow',  defaultD: 0,    defaultF: 0 },
 ]
+
+// Recommandé le 22 déc. après analyse des données 2026-27 : TB 0,3 (D) / 0,15 (A), mise au jeu
+// nette seulement si positive 0,1 (A) — plus de pénalité pour les centres faibles aux mises au jeu.
+const RECOMMENDED_HREF = '/admin/donnees?tab=bareme&d_bs=0.3&f_bs=0.15&f_fon=0&f_fonp=0.1'
 
 export function parseSimulation(sp: Record<string, string | undefined>): ScoringSimulation {
   const num = (v: string | undefined, d: number) => {
@@ -132,12 +137,14 @@ export default async function BaremeComparison({ sim }: { sim: ScoringSimulation
             <button type="submit" className="bg-blue-600 text-white px-4 py-2 rounded text-sm font-medium hover:bg-blue-700">
               Recalculer
             </button>
-            <a href="/admin/donnees?tab=bareme" className="text-xs text-gray-500 underline">Revenir au barème proposé</a>
+            <a href="/admin/donnees?tab=bareme" className="text-xs text-gray-500 underline">Barème proposé (document)</a>
+            <a href={RECOMMENDED_HREF} className="text-xs text-gray-500 underline">Barème recommandé (22 déc.)</a>
           </div>
         </form>
         <p className="text-xs text-gray-400">
           Barème proposé : 0,25 par tir bloqué et 0,1 par mise au jeu nette (attaquants). Variante simple : 0 à
-          « nette » et 0,02 à « gagnée ». Une valeur négative enlève des points.
+          « nette » et 0,02 à « gagnée ». « Seulement si positive » récompense les bons centres sans pénaliser les
+          autres. Une valeur négative enlève des points.
         </p>
         {!hasData && (
           <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded px-4 py-3">
