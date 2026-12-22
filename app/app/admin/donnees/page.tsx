@@ -13,20 +13,23 @@ import DataUpdatesPanel from './DataUpdatesPanel'
 import { getDataUpdateRunsAction } from './data-update-actions'
 import ContractChangeAlertsPanel from './ContractChangeAlertsPanel'
 import { loadContractChangeAlerts } from '@/lib/contractChangeAlerts'
+import BaremeComparison, { parseSimulation } from './BaremeComparison'
 
 export const dynamic = 'force-dynamic'
 
 const INFO_ONLY_KEYS = new Set(DRAFT_SOURCES_INFOONLY.map(s => s.key))
 
-const TABS = [
+const BASE_TABS = [
   { id: 'pipeline',  label: 'Pipeline (salaires, contrats)' },
   { id: 'prospects', label: 'Classement des prospects' },
 ]
+// Simulateur de barème : staging et local seulement (David, 2026-12-22).
+const TABS = getAppEnv() === 'production' ? BASE_TABS : [...BASE_TABS, { id: 'bareme', label: 'Simulateur de barème' }]
 
 export default async function AdminDonneesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; year?: string }>
+  searchParams: Promise<{ tab?: string; year?: string; bd?: string; bf?: string; fn?: string; fw?: string }>
 }) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -35,7 +38,8 @@ export default async function AdminDonneesPage({
   const { data: me } = await supabase.from('poolers').select('is_admin').eq('id', user.id).single()
   if (!me?.is_admin) redirect('/')
 
-  const { tab = 'pipeline', year } = await searchParams
+  const sp = await searchParams
+  const { tab = 'pipeline', year } = sp
   const activeTab = TABS.some(t => t.id === tab) ? tab : 'pipeline'
 
   // ── Prospects (Classement des prospects) ────────────────────────────────────
@@ -71,6 +75,8 @@ export default async function AdminDonneesPage({
   return (
     <div>
       <AdminTabBar tabs={TABS} activeTab={activeTab} basePath="/admin/donnees" />
+
+      {activeTab === 'bareme' && <BaremeComparison sim={parseSimulation(sp)} />}
 
       {/* ── Pipeline ── */}
       {activeTab === 'pipeline' && (

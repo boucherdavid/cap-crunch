@@ -11,6 +11,19 @@ function etDay(ms: number): string {
   return etDayFormat.format(new Date(ms))
 }
 
+/**
+ * Barème simulé (David, 2026-12-22 — docs/nouveau_bareme_pointage.md) : points de plus par tir
+ * bloqué et par mise au jeu, s'ajoutant au pointage du pool. Seulement pour la page de comparaison
+ * de staging (/admin/bareme) : le classement officiel ne passe jamais ce paramètre, et les colonnes
+ * lues ici (blocked_shots, faceoff_wins, faceoff_losses) n'existent qu'en staging.
+ */
+export type ScoringSimulation = {
+  blockedShotD: number   // par tir bloqué, défenseur
+  blockedShotF: number   // par tir bloqué, attaquant
+  faceoffNetF: number    // par mise au jeu nette (gagnées − perdues), attaquant
+  faceoffWinF: number    // par mise au jeu gagnée, attaquant (variante simple)
+}
+
 export type PeriodContrib = {
   goals: number
   assists: number
@@ -40,6 +53,11 @@ export type PlayerContrib = {
   poolPoints: number
   addedAt: string | null
   periods: PeriodContrib[]  // une entrée par fenêtre d'activation (>1 si trade + re-acquisition)
+  // Barème simulé seulement : totaux des périodes actives et points qu'ils ajoutent.
+  blockedShots?: number
+  faceoffWins?: number
+  faceoffLosses?: number
+  extraPoints?: number
 }
 
 export type PoolerStanding = {
@@ -73,6 +91,12 @@ function calcPoints(s: StatBlock, pts: ScoringPts): number {
     s.goalie_otl      * pts.goalie_otl +
     s.goalie_shutouts * pts.goalie_shutout
   )
+}
+
+function simulatedExtra(bucket: 'G' | 'D' | 'F', blocked: number, foWins: number, foLosses: number, sim: ScoringSimulation): number {
+  if (bucket === 'G') return 0
+  if (bucket === 'D') return blocked * sim.blockedShotD
+  return blocked * sim.blockedShotF + (foWins - foLosses) * sim.faceoffNetF + foWins * sim.faceoffWinF
 }
 
 /** "2025-26" → 20252026 */
@@ -135,7 +159,13 @@ type GameLogRow = {
   goalie_wins: number
   goalie_otl: number
   goalie_shutouts: number
+  blocked_shots?: number
+  faceoff_wins?: number
+  faceoff_losses?: number
 }
+
+const GAME_LOG_COLUMNS = 'player_id, game_start_time, goals, assists, goalie_wins, goalie_otl, goalie_shutouts'
+const GAME_LOG_COLUMNS_SIM = `${GAME_LOG_COLUMNS}, blocked_shots, faceoff_wins, faceoff_losses`
 
 export type DateRange = { from: string; to: string }  // ISO — from inclusif, to exclusif
 
@@ -205,7 +235,7 @@ async function fetchAllPages<T>(build: () => any, what: string): Promise<T[]> {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function buildStandings(supabase: any, seasonId: string | number, range?: DateRange): Promise<PoolerStanding[]> {
+export async function buildStandings(supabase: any, seasonId: string | number, range?: DateRange, simulation?: ScoringSimulation): Promise<PoolerStanding[]> {
   const [rosterRows, scoringRes, seasonRes] = await Promise.all([
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     fetchAllPages<any>(() => supabase
@@ -237,12 +267,14 @@ export async function buildStandings(supabase: any, seasonId: string | number, r
   while (true) {
     let query = admin
       .from('player_game_logs')
-      .select('player_id, game_start_time, goals, assists, goalie_wins, goalie_otl, goalie_shutouts')
+      .select(simulation ? GAME_LOG_COLUMNS_SIM : GAME_LOG_COLUMNS)
       .in('player_id', playerIds)
       .eq('season', nhlSeason)
       .eq('game_type', 2)
     if (range) query = query.gte('game_start_time', range.from).lt('game_start_time', range.to)
-    const page = must<GameLogRow[]>(await query.order('id').range(offset, offset + PAGE - 1), 'player_game_logs')
+    // Colonnes choisies dynamiquement (barème simulé) : le type déduit de la chaîne est perdu.
+    const res = await query.order('id').range(offset, offset + PAGE - 1).returns<GameLogRow[]>()
+    const page = must<GameLogRow[]>(res as { data: GameLogRow[] | null; error: { message: string } | null }, 'player_game_logs')
     if (!page || page.length === 0) break
     gameLogRows.push(...(page as GameLogRow[]))
     if (page.length < PAGE) break
@@ -381,6 +413,9 @@ export async function buildStandings(supabase: any, seasonId: string | number, r
     const logs = logsByPlayer.get(player.id) ?? []
     const periods: PeriodContrib[] = []
     const key = `${pooler.id}::${player.id}`
+    const posUpper = (player.position ?? '').toUpperCase()
+    const bucket = posUpper.includes('G') ? 'G' : posUpper.includes('D') ? 'D' : 'F'
+    let blockedShots = 0, faceoffWins = 0, faceoffLosses = 0
 
     for (const row of rows) {
       const addedAt  = row.added_at  ? new Date(row.added_at)  : null
@@ -395,11 +430,15 @@ export async function buildStandings(supabase: any, seasonId: string | number, r
       for (const seg of segments) {
         const earned: StatBlock = { goals: 0, assists: 0, goalie_wins: 0, goalie_otl: 0, goalie_shutouts: 0 }
         let gamesPlayed = 0
+        let segBlocked = 0, segFoWins = 0, segFoLosses = 0
 
         for (const gl of logs) {
           const gameTime = new Date(gl.game_start_time).getTime()
           if (gameTime <= seg.start) continue
           if (seg.end !== null && gameTime > seg.end) continue
+          segBlocked  += gl.blocked_shots ?? 0
+          segFoWins   += gl.faceoff_wins ?? 0
+          segFoLosses += gl.faceoff_losses ?? 0
           earned.goals           += gl.goals
           earned.assists         += gl.assists
           earned.goalie_wins     += gl.goalie_wins
@@ -408,6 +447,9 @@ export async function buildStandings(supabase: any, seasonId: string | number, r
           gamesPlayed++
         }
 
+        blockedShots += segBlocked
+        faceoffWins += segFoWins
+        faceoffLosses += segFoLosses
         periods.push({
           goals:           earned.goals,
           assists:         earned.assists,
@@ -415,7 +457,7 @@ export async function buildStandings(supabase: any, seasonId: string | number, r
           goalie_otl:      earned.goalie_otl,
           goalie_shutouts: earned.goalie_shutouts,
           gamesPlayed,
-          points:          calcPoints(earned, pts),
+          points:          calcPoints(earned, pts) + (simulation ? simulatedExtra(bucket, segBlocked, segFoWins, segFoLosses, simulation) : 0),
           addedAt:         new Date(seg.start).toISOString(),
           removedAt:       seg.end !== null ? new Date(seg.end).toISOString() : null,
         })
@@ -470,6 +512,10 @@ export async function buildStandings(supabase: any, seasonId: string | number, r
       poolPoints:     periods.reduce((s, p) => s + p.points, 0),
       addedAt:        rows[0].added_at ?? null,  // première activation
       periods,
+      ...(simulation ? {
+        blockedShots, faceoffWins, faceoffLosses,
+        extraPoints: simulatedExtra(bucket, blockedShots, faceoffWins, faceoffLosses, simulation),
+      } : {}),
     })
   }
 

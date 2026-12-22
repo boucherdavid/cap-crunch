@@ -214,6 +214,19 @@ python import_advanced_stats.py --dry-run            # aucune écriture
 ```
 
 ```bash
+# Simulateur de barème (David, 2026-12-22 — docs/nouveau_bareme_pointage.md) : STAGING SEULEMENT.
+# Remplit blocked_shots / faceoff_wins / faceoff_losses des player_game_logs existants (boxscore +
+# play-by-play de la LNH) ; lit toujours .env.staging. Migration préalable :
+# supabase_migrations/game_logs_bareme_extras.sql (staging). Page : /admin/donnees?tab=bareme
+# (onglet masqué en prod) — buildStandings(..., simulation) calcule le classement avec des points de
+# plus par tir bloqué (D, A) et mise au jeu nette/gagnée (A), côte à côte avec l'actuel. Rien n'est
+# écrit, le classement officiel ne lit jamais ces colonnes.
+cd python_script
+python import_game_extras.py            # dry-run
+python import_game_extras.py --apply
+```
+
+```bash
 # Joueurs en AHL et joueurs laissés de côté (« Scratch ») — David, 2026-11-04. Lit les alignements
 # actuels des 32 clubs de l'AHL (HockeyTech) et des 32 équipes de la LNH, et les calendriers des
 # équipes ; écrit player_ahl_assignments et player_lineup_status (seulement ce qui change). Cible

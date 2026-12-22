@@ -19,6 +19,14 @@ qu'un second inventaire dérive silencieusement de la réalité comme celui qui 
 jusqu'au 2026-07-17 (encore `/admin/joueurs`, `/admin/poolers`, `/admin/rosters` comme pages
 admin courantes, alors que ces routes avaient été consolidées en pages hub à onglets).
 
+### 2026-12-22
+
+**[Feat] — Simulateur de barème en staging** (`lib/standings.ts`, `app/admin/donnees/BaremeComparison.tsx`, `app/admin/donnees/page.tsx`, `python_script/import_game_extras.py`, `supabase_migrations/game_logs_bareme_extras.sql`) :
+- Demande de David : tester en staging le barème de `docs/nouveau_bareme_pointage.md` (tirs bloqués, mises au jeu) sur le classement actuel, sans rien changer en prod. Choix : page côte à côte, pondérations ajustables (tirs bloqués aussi pour les attaquants, paramétrable).
+- `buildStandings(supabase, seasonId, range?, simulation?)` : 4e paramètre facultatif, ajoute les points de plus par période active (D : tirs bloqués ; A : tirs bloqués, mises au jeu nettes et/ou gagnées ; gardiens inchangés). Jamais passé par le classement officiel.
+- Onglet « Simulateur de barème » de `/admin/donnees` (staging et local seulement) : formulaire de pondérations (défauts du document : 0,25 / 0,25 / 0,1 / 0), classement simulé vs actuel (points, rangs, part tirs bloqués / mises au jeu), joueurs qui gagnent le plus et le moins.
+- Données : 3 colonnes ajoutées à `player_game_logs` (migration staging seulement) ; `import_game_extras.py` (dry-run / `--apply`, lit toujours `.env.staging`) les remplit : tirs bloqués du boxscore, mises au jeu du play-by-play (le boxscore n'a qu'un pourcentage). Vérifié sur un match (J.T. Miller 9-10, 36 joueurs).
+
 ### 2026-12-20
 
 **[Feat] — Mise sur LTIR sans approbation quand le joueur est admissible** (`lib/rosterBatch.ts`, `lib/adminRosterNotice.ts`, `gestion-effectifs/GestionEffectifsManager.tsx`, `admin/effectifs/CorrectionsManager.tsx`, `admin/effectifs/page.tsx`, `admin/communaute/NotificationsList.tsx`, `aide/LtirRulesContent.tsx`) :
