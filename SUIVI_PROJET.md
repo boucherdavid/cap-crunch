@@ -33,6 +33,11 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Données : colonnes `hits`, `shots` (migration 2, staging), lues dans le boxscore (`hits`, `sog`).
 - Import des données de staging fait le 22 déc. (589 matchs, 15 164 relevés).
 
+**[Feat] — Simulateur de barème : tous les joueurs de la LNH** (`app/admin/donnees/leagueSkaters.ts`, `LeagueSkatersTable.tsx`, `BaremeComparison.tsx`, `lib/scoringSimulation.ts`) :
+- Demande de David : voir chaque patineur de la LNH avec le barème simulé et son écart de rang. Environ 820 patineurs en 2026-27 (915 joueurs avec les gardiens) : tous chargés, une lecture de `player_game_logs` bornée par saison.
+- Saison complète du joueur (pas les périodes actives du pool) ; rangs actuel/simulé par position (attaquants, défenseurs), écart ; propriétaire ou « Disponible ». Filtres dans le navigateur : position, matchs minimum (10), rythme de 82 matchs, 200 premiers ou tous ; tri par colonne.
+- `simulatedBreakdown` et types sortis dans `lib/scoringSimulation.ts` (module pur, utilisable côté client) ; `lib/standings.ts` les réexporte.
+
 ### 2026-12-20
 
 **[Feat] — Mise sur LTIR sans approbation quand le joueur est admissible** (`lib/rosterBatch.ts`, `lib/adminRosterNotice.ts`, `gestion-effectifs/GestionEffectifsManager.tsx`, `admin/effectifs/CorrectionsManager.tsx`, `admin/effectifs/page.tsx`, `admin/communaute/NotificationsList.tsx`, `aide/LtirRulesContent.tsx`) :

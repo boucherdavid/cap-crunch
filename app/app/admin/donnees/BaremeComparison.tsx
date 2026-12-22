@@ -5,6 +5,8 @@
 // pas. Données : colonnes de player_game_logs remplies par python_script/import_game_extras.py.
 import { createAdminClient } from '@/lib/supabase/admin'
 import { buildStandings, simulatedBreakdown, type ScoringSimulation, type SimWeights } from '@/lib/standings'
+import { loadLeagueSkaters } from './leagueSkaters'
+import LeagueSkatersTable from './LeagueSkatersTable'
 
 const STATS: { key: keyof SimWeights; label: string; param: string; defaultD: number; defaultF: number }[] = [
   { key: 'goal',        label: 'But (bonus, en plus du point)', param: 'goal', defaultD: 0,    defaultF: 0 },
@@ -41,8 +43,21 @@ export default async function BaremeComparison({ sim }: { sim: ScoringSimulation
   if (!season) return <p className="text-sm text-gray-500">Aucune saison régulière active.</p>
 
   let standings
+  let skaters
+  let goalPts = 1
+  let assistPts = 1
   try {
-    standings = await buildStandings(db, season.id, undefined, sim)
+    const [st, sk, { data: scoring }] = await Promise.all([
+      buildStandings(db, season.id, undefined, sim),
+      loadLeagueSkaters(season.id, season.season),
+      db.from('scoring_config').select('stat_key, points').in('stat_key', ['goal', 'assist']),
+    ])
+    standings = st
+    skaters = sk
+    for (const r of scoring ?? []) {
+      if (r.stat_key === 'goal') goalPts = Number(r.points)
+      if (r.stat_key === 'assist') assistPts = Number(r.points)
+    }
   } catch (e) {
     return (
       <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded px-4 py-3">
@@ -220,6 +235,7 @@ export default async function BaremeComparison({ sim }: { sim: ScoringSimulation
           ))}
         </div>
       )}
+      <LeagueSkatersTable skaters={skaters} sim={sim} goalPts={goalPts} assistPts={assistPts} />
     </div>
   )
 }
