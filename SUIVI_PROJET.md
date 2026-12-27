@@ -36,6 +36,7 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 
 **[Fix] — Carte « Changements programmés » jamais affichée** (`lib/scheduledMoves.ts`) :
 - Repéré par David : le lot paraissait dans « À faire » mais pas dans Gestion d'effectifs. `listScheduledMoves()` embarquait `poolers!pooler_id (name)`, alors que `scheduled_roster_moves` n'a pas de clé étrangère : PostgREST répondait PGRST200 et la liste revenait vide depuis le 2026-12-11 (Gestion d'effectifs et Journal complet de l'admin). Noms des poolers lus à part, erreur journalisée en console.
+- Ces deux livraisons (modifier/annuler + correctif) promues seules sur `main` le 2026-12-27 (cherry-pick), validées par David ; le ballotage à 23 h 59 reste sur staging.
 
 ### 2026-12-22
 
