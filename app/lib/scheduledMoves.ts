@@ -258,14 +258,26 @@ export async function cancelScheduledMovesTouchedBy(
 export async function listScheduledMoves(args: { poolerId?: string; saisonId: number; pendingOnly?: boolean }): Promise<ScheduledMoveView[]> {
   const db = createAdminClient()
   let q = db.from('scheduled_roster_moves')
-    .select('id, pooler_id, effective_date, items, status, result_message, created_at, resolved_at, poolers!pooler_id (name)')
+    // Pas de jointure poolers!pooler_id : la table n'a pas de clé étrangère, PostgREST refuse
+    // l'embarquement et la liste revenait toujours vide (corrigé le 2026-12-27).
+    .select('id, pooler_id, effective_date, items, status, result_message, created_at, resolved_at')
     .eq('pool_season_id', args.saisonId)
   if (args.poolerId) q = q.eq('pooler_id', args.poolerId)
   q = args.pendingOnly
     ? q.eq('status', 'pending')
     : q.or(`status.eq.pending,status.eq.applying,resolved_at.gte.${new Date(Date.now() - 7 * 86_400_000).toISOString()}`)
   const { data, error } = await q.order('effective_date').order('id')
-  if (error || !data) return []
+  if (error || !data) {
+    if (error) console.error('listScheduledMoves', error.message)
+    return []
+  }
+
+  const poolerIds = [...new Set(data.map(l => l.pooler_id as string))]
+  const poolerNames = new Map<string, string>()
+  if (poolerIds.length > 0) {
+    const { data: ps } = await db.from('poolers').select('id, name').in('id', poolerIds)
+    for (const p of ps ?? []) poolerNames.set(p.id as string, p.name as string)
+  }
 
   const playerIds = [...new Set(data.flatMap(l => (l.items as ScheduledItem[]).map(i => i.playerId)))]
   const players = new Map<number, { first_name: string; last_name: string; position: string | null; teams: { code: string } | null }>()
@@ -278,7 +290,7 @@ export async function listScheduledMoves(args: { poolerId?: string; saisonId: nu
   return data.map(l => ({
     id: l.id as number,
     poolerId: l.pooler_id as string,
-    poolerName: (l.poolers as unknown as { name: string } | null)?.name ?? '?',
+    poolerName: poolerNames.get(l.pooler_id as string) ?? '?',
     effectiveDate: l.effective_date as string,
     status: l.status as ScheduledMoveView['status'],
     resultMessage: (l.result_message as string | null) ?? null,
