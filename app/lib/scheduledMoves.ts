@@ -133,12 +133,14 @@ export async function validateSchedule(args: {
   db: Db; poolerId: string; saisonId: number; effectiveDate: string
   wanted: { entryId: number; newType: ScheduledType }[]
   isAdmin: boolean
+  /** Modification d'un lot existant (David, 2026-12-27) : ce lot est ignoré dans les lots plus tôt. */
+  excludeId?: number
 }): Promise<{ error?: string; items?: ScheduledItem[] }> {
-  const { db, poolerId, saisonId, effectiveDate, wanted, isAdmin } = args
+  const { db, poolerId, saisonId, effectiveDate, wanted, isAdmin, excludeId } = args
   const [{ data: saison }, rows, { data: earlier }, { data: settings }] = await Promise.all([
     db.from('pool_seasons').select('season, pool_cap, delai_reactivation_jours').eq('id', saisonId).single(),
     loadRoster(db, poolerId, saisonId),
-    db.from('scheduled_roster_moves').select('effective_date, items')
+    db.from('scheduled_roster_moves').select('id, effective_date, items')
       .eq('pooler_id', poolerId).eq('pool_season_id', saisonId).eq('status', 'pending')
       .lt('effective_date', effectiveDate).order('effective_date'),
     db.from('app_settings').select('unsigned_player_cap_multiplier').eq('id', 1).maybeSingle(),
@@ -149,7 +151,8 @@ export async function validateSchedule(args: {
   // Statut projeté de chaque joueur après les lots déjà programmés plus tôt.
   const projected = new Map(rows.map(r => [r.id, r.player_type]))
   const scheduledDeact = new Map<number, string>()  // playerId → date de mise en réserve programmée
-  for (const lot of (earlier ?? []) as { effective_date: string; items: ScheduledItem[] }[]) {
+  for (const lot of (earlier ?? []) as { id: number; effective_date: string; items: ScheduledItem[] }[]) {
+    if (lot.id === excludeId) continue
     for (const it of lot.items) {
       if (!projected.has(it.entryId)) continue
       projected.set(it.entryId, it.newType)

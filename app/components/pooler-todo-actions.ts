@@ -29,6 +29,10 @@ export type PoolerTodoItem = {
   urgent?: boolean
   /** Rien à faire pour le pooler (attente de l'admin) : hors compteur. */
   info?: boolean
+  /** Détail ligne par ligne (changement programmé : un joueur par ligne). */
+  lines?: string[]
+  /** Changement programmé annulable depuis le panneau (David, 2026-12-27) : son id. */
+  cancelScheduledId?: number
 }
 
 export type PoolerTodo = { trades: number; waivers: number; total: number; items: PoolerTodoItem[] }
@@ -190,13 +194,28 @@ export async function getPoolerTodoAction(seenSince: string | null): Promise<Poo
   }
 
   // Changements programmés (David, 2026-12-11) : en attente (info) et refusés depuis 48 h.
+  // En attente : joueurs listés et bouton « Annuler » jusqu'à la veille (David, 2026-12-27).
   const { data: scheduled } = await db.from('scheduled_roster_moves')
-    .select('id, effective_date, status, resolved_at, result_message')
+    .select('id, effective_date, status, resolved_at, result_message, items')
     .eq('pooler_id', me).eq('pool_season_id', season.id)
     .or(`status.eq.pending,and(status.eq.failed,resolved_at.gte.${new Date(Date.now() - 48 * 3_600_000).toISOString()})`)
     .order('effective_date')
-  for (const m of (scheduled ?? []) as { id: number; effective_date: string; status: string; result_message: string | null }[]) {
+  type ScheduledRow = {
+    id: number; effective_date: string; status: string; result_message: string | null
+    items: { playerId: number; oldType: string; newType: string }[] | null
+  }
+  const scheduledRows = (scheduled ?? []) as ScheduledRow[]
+  const schedPlayerIds = [...new Set(scheduledRows.filter(m => m.status === 'pending').flatMap(m => (m.items ?? []).map(i => i.playerId)))]
+  const schedNames = new Map<number, string>()
+  if (schedPlayerIds.length > 0) {
+    const { data: players } = await db.from('players').select('id, last_name').in('id', schedPlayerIds)
+    for (const p of players ?? []) schedNames.set(p.id as number, p.last_name as string)
+  }
+  const SCHED_STATUS: Record<string, string> = { actif: 'Actif', reserviste: 'Réserviste', recrue: 'Banque de recrues' }
+  const todayEt = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' })
+  for (const m of scheduledRows) {
     const day = new Date(`${m.effective_date}T12:00:00Z`).toLocaleDateString('fr-CA', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+    const cancellable = m.effective_date > todayEt
     items.push(m.status === 'failed'
       ? {
           key: `scheduled-failed-${m.id}`,
@@ -208,9 +227,14 @@ export async function getPoolerTodoAction(seenSince: string | null): Promise<Poo
       : {
           key: `scheduled-${m.id}`,
           title: `Changement programmé le ${day}`,
-          detail: "S'appliquera avant les matchs ; annulable jusqu'à la veille.",
+          detail: cancellable
+            ? "S'appliquera avant les matchs ; annulable ou modifiable jusqu'à la veille."
+            : "S'applique aujourd'hui avant les matchs.",
           href: EFFECTIFS,
           info: true,
+          lines: (m.items ?? []).map(i =>
+            `${schedNames.get(i.playerId) ?? 'Un joueur'} : ${SCHED_STATUS[i.oldType] ?? i.oldType} → ${SCHED_STATUS[i.newType] ?? i.newType}`),
+          cancelScheduledId: cancellable ? m.id : undefined,
         })
   }
 

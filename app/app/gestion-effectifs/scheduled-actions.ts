@@ -38,6 +38,9 @@ export async function scheduleMovesAction(input: {
   saisonId: number
   effectiveDate: string
   actions: BatchActionInput[]
+  /** Modification d'un lot en attente (David, 2026-12-27) : la ligne est mise à jour en place,
+   * l'original reste intact si la validation échoue. */
+  replaceId?: number
 }): Promise<{ error?: string; success?: string }> {
   const me = await currentUser()
   if (!me) return { error: 'Non authentifié' }
@@ -57,11 +60,33 @@ export async function scheduleMovesAction(input: {
     return { error: `Choisis une date entre demain et dans ${window.maxDays} jours.` }
   }
 
+  if (input.replaceId) {
+    const { data: lot } = await db.from('scheduled_roster_moves')
+      .select('pooler_id, pool_season_id, effective_date, status').eq('id', input.replaceId).maybeSingle()
+    if (!lot || lot.pooler_id !== input.poolerId || lot.pool_season_id !== input.saisonId) return { error: 'Changement introuvable.' }
+    if (lot.status !== 'pending') return { error: 'Ce changement n\'est plus en attente : il ne peut plus être modifié.' }
+    if (lot.effective_date <= todayET()) return { error: 'Trop tard pour modifier : la date du changement est arrivée.' }
+  }
+
   const check = await validateSchedule({
     db, poolerId: input.poolerId, saisonId: input.saisonId, effectiveDate: input.effectiveDate,
-    wanted, isAdmin: me.isAdmin,
+    wanted, isAdmin: me.isAdmin, excludeId: input.replaceId,
   })
   if (check.error || !check.items) return { error: check.error ?? 'Validation impossible.' }
+
+  if (input.replaceId) {
+    const { data: done, error: upErr } = await db.from('scheduled_roster_moves')
+      .update({ effective_date: input.effectiveDate, items: check.items })
+      .eq('id', input.replaceId).eq('status', 'pending').gt('effective_date', todayET())
+      .select('id')
+    if (upErr) {
+      if (upErr.code === '23505') return { error: 'Il y a déjà un autre changement programmé pour cette date : annule-le d\'abord.' }
+      return { error: upErr.message }
+    }
+    if (!done || done.length === 0) return { error: 'Ce changement n\'est plus en attente : il ne peut plus être modifié.' }
+    revalidatePath('/gestion-effectifs')
+    return { success: `Changement du ${formatScheduledDay(input.effectiveDate)} modifié.` }
+  }
 
   const { error } = await db.from('scheduled_roster_moves').insert({
     pool_season_id: input.saisonId,

@@ -27,6 +27,19 @@ export function refreshPoolerTodo() {
   window.dispatchEvent(new Event(REFRESH_EVENT))
 }
 
+const SCHEDULED_EVENT = 'scheduled-moves-changed'
+
+/** Un changement programmé a été annulé ailleurs (panneau « À faire ») : Gestion d'effectifs
+ * relit sa liste (David, 2026-12-27). */
+export function notifyScheduledMovesChanged() {
+  window.dispatchEvent(new Event(SCHEDULED_EVENT))
+}
+
+export function onScheduledMovesChanged(listener: () => void): () => void {
+  window.addEventListener(SCHEDULED_EVENT, listener)
+  return () => window.removeEventListener(SCHEDULED_EVENT, listener)
+}
+
 /** Compteurs « à faire » du pooler connecté (David, 2026-10-03), relus aux 5 minutes (onglet
  * visible) et à chaque `refreshPoolerTodo()`. Un seul sondage partagé par tous les composants qui
  * s'en servent (barre du haut, Gestion d'effectifs). `enabled=false` (personne de connecté) :

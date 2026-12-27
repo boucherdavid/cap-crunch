@@ -19,6 +19,15 @@ qu'un second inventaire dérive silencieusement de la réalité comme celui qui 
 jusqu'au 2026-07-17 (encore `/admin/joueurs`, `/admin/poolers`, `/admin/rosters` comme pages
 admin courantes, alors que ces routes avaient été consolidées en pages hub à onglets).
 
+### 2026-12-27
+
+**[Feat] — Changements programmés : modifier et annuler plus facilement** (`app/gestion-effectifs/GestionEffectifsManager.tsx`, `app/gestion-effectifs/scheduled-actions.ts`, `lib/scheduledMoves.ts`, `components/PoolerTodoIndicator.tsx`, `components/pooler-todo-actions.ts`, `components/usePoolerTodo.ts`, `app/aide/AideTabs.tsx`) :
+- Demande de David : pouvoir annuler un changement programmé si on change d'idée. L'annulation existait (petit lien rouge, jusqu'à la veille) ; David a retenu les trois améliorations proposées.
+- Vrais boutons « Modifier » et « Annuler » sur la carte « Changements programmés » (confirmation qui nomme la date).
+- Panneau « À faire » : chaque lot en attente liste ses joueurs et offre « Annuler » jusqu'à la veille ; Gestion d'effectifs relit sa liste (événement `scheduled-moves-changed`).
+- Modifier : les changements du lot reviennent dans le panier à la même date (bandeau « Tu modifies… », « Abandonner la modification », « Maintenant » désactivé) ; `scheduleMovesAction({ replaceId })` valide en ignorant l'ancien lot (`validateSchedule({ excludeId })`) puis met la ligne à jour en place, conditionnellement (en attente, date pas arrivée) — l'original reste intact en cas d'erreur.
+- Aucune migration.
+
 ### 2026-12-22
 
 **[Feat] — Simulateur de barème en staging** (`lib/standings.ts`, `app/admin/donnees/BaremeComparison.tsx`, `app/admin/donnees/page.tsx`, `python_script/import_game_extras.py`, `supabase_migrations/game_logs_bareme_extras.sql`) :
