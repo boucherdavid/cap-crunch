@@ -62,6 +62,11 @@
 
 ### ▶ Prochaine session — commencer ici
 
+- **Ballotage à 23 h 59 (prod depuis le 2026-12-27)** : au prochain ballotage remporté, vérifier
+  le bandeau (date limite, rouge sous 12 h), « À faire », l'avis, et un seul rappel le dernier jour
+  vers 8 h ; blocage seulement après 23 h 59 du 2e jour.
+- **Changements programmés (prod depuis le 2026-12-27)** : « Modifier » et « Annuler » validés en
+  staging par David ; à surveiller sur un vrai lot de pooler.
 - **`pg_stat_statements`** : remettre à zéro en prod (`select pg_stat_statements_reset();`) si pas
   déjà fait, puis relancer la requête de diagnostic vers le 18-19 octobre (carte des blessures et
   `syncDeadlines` depuis l'accueil).

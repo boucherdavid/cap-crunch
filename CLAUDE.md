@@ -1529,6 +1529,11 @@ un rafraîchissement déclenché par l'action (`refreshPoolerTodo()`) ou une not
   comme en Python). Sans tri, ou avec un tri non unique (ex : `last_name` seul), Postgres peut
   renvoyer les ex æquo dans un ordre différent d'une page à l'autre → doublons et lignes
   manquantes (bug de la recherche Mode init, 2026-09-29).
+- **Pas d'embarquement PostgREST sans clé étrangère** (`poolers!pooler_id (name)`, etc.) : le projet
+  n'en crée pas (règle « No FK »), et PostgREST refuse alors **toute** la requête (PGRST200) — un
+  code qui ignore `error` affiche une liste vide sans rien signaler. Ça marche seulement sur les
+  vieilles tables qui ont une FK ; pour une nouvelle table, lire les noms dans une requête à part.
+  Repéré le 2026-12-27 : la carte « Changements programmés » n'avait jamais pu s'afficher.
 
 **Python :**
 - **N'écrire que ce qui a changé (David, 2026-10-12)** : le plan gratuit de Supabase limite les
@@ -1883,7 +1888,11 @@ Vercel Cron `/api/cron/scheduled-moves` (5 h 10 UTC, prod seulement) + rattrapag
 l'accueil (`after`) et de Gestion d'effectifs (avant l'affichage), vérification en cache 10 min.
 Réservation `pending → applying` conditionnelle (jamais appliqué deux fois). Échec → `failed`, rien
 d'écrit, avis push + courriel au pooler et aux admins ; succès → push au pooler. Annulable jusqu'à
-la veille (`cancelScheduledMoveAction`) ; **tout mouvement immédiat réussi qui touche un joueur d'un
+la veille (`cancelScheduledMoveAction`), depuis la carte « Changements programmés » ou le panneau
+« À faire » (événement `scheduled-moves-changed` pour rafraîchir la carte) ; **modifiable** jusqu'à la
+veille (David, 2026-12-27) : « Modifier » remet le lot dans le panier à sa date, puis
+`scheduleMovesAction({ replaceId })` revalide sans l'ancien lot (`validateSchedule({ excludeId })`) et
+met la ligne à jour en place, conditionnellement (l'original reste intact en cas d'erreur) ; **tout mouvement immédiat réussi qui touche un joueur d'un
 lot en attente l'annule** (`cancelScheduledMovesTouchedBy`, appelé par `submitBatchAction`, donc
 aussi à l'approbation d'une demande de LTIR — avis au pooler si l'auteur est un autre). Échanges,
 libérations admin, etc. : rattrapés par la validation à l'application. Privé (RLS sans politique) :
