@@ -28,6 +28,9 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Modifier : les changements du lot reviennent dans le panier à la même date (bandeau « Tu modifies… », « Abandonner la modification », « Maintenant » désactivé) ; `scheduleMovesAction({ replaceId })` valide en ignorant l'ancien lot (`validateSchedule({ excludeId })`) puis met la ligne à jour en place, conditionnellement (en attente, date pas arrivée) — l'original reste intact en cas d'erreur.
 - Aucune migration.
 
+**[Fix] — Carte « Changements programmés » jamais affichée** (`lib/scheduledMoves.ts`) :
+- Repéré par David : le lot paraissait dans « À faire » mais pas dans Gestion d'effectifs. `listScheduledMoves()` embarquait `poolers!pooler_id (name)`, alors que `scheduled_roster_moves` n'a pas de clé étrangère : PostgREST répondait PGRST200 et la liste revenait vide depuis le 2026-12-11 (Gestion d'effectifs et Journal complet de l'admin). Noms des poolers lus à part, erreur journalisée en console.
+
 ### 2026-12-22
 
 **[Feat] — Simulateur de barème en staging** (`lib/standings.ts`, `app/admin/donnees/BaremeComparison.tsx`, `app/admin/donnees/page.tsx`, `python_script/import_game_extras.py`, `supabase_migrations/game_logs_bareme_extras.sql`) :
