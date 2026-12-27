@@ -9,7 +9,7 @@
  *
  * Rappels, un seul par délai (colonnes de deadline_reminders.sql) :
  * - ballotage : le dernier jour, aux poolers qui n'ont ni réclamé ni refusé ;
- * - ballotage remporté : 24 h avant la fin des 48 h ; avis aux admins quand il est bloqué ;
+ * - ballotage remporté : le dernier jour (délai jusqu'à 23 h 59, 2e jour après l'attribution) ; avis aux admins quand il est bloqué ;
  * - échange approuvé : 1 jour avant la fin, au pooler qui n'a pas confirmé ;
  * - plafond dépassé après une signature : 2 jours avant la date limite.
  *

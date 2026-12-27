@@ -5,6 +5,7 @@ import { useState, useEffect, useTransition, useCallback } from 'react'
 import { refreshPoolerTodo } from '@/components/usePoolerTodo'
 import { getWaiverClaimsAction, submitWaiverClaimAction, refuseWaiverClaimAction } from './waiver-actions'
 import type { WaiverClaimView, WaiverHistoryEntry, WaiverResponse } from './waiver-actions'
+import { formatEndOfDayDeadline } from '@/lib/deadlineFormat'
 
 const STATUS_LABEL: Record<string, string> = {
   awarded: 'Gagné — en attente que le gagnant complète sa transaction',
@@ -164,6 +165,7 @@ export default function BallotageTab({ saisonId }: { saisonId: number }) {
               <div key={h.id} className="text-xs text-gray-500 border-b border-gray-100 pb-1">
                 {h.playerName} (libéré par {h.releasedByName}) — <span className={STATUS_COLOR[h.status] ?? ''}>{STATUS_LABEL[h.status] ?? h.status}</span>
                 {h.awardedToName && ` par ${h.awardedToName}`}
+                {h.completionExpiresAt && ` (jusqu'au ${formatEndOfDayDeadline(h.completionExpiresAt)})`}
                 {h.responses && <WaiverResponses responses={h.responses} />}
               </div>
             ))}

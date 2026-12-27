@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useRef, useTransition } from 'react'
 import MovementHistoryPanel from '@/components/MovementHistoryPanel'
 import RosterPreview from './RosterPreview'
+import { formatEndOfDayDeadline, hoursLeft } from '@/lib/deadlineFormat'
 import { TodoPills } from '@/components/PoolerTodoIndicator'
 import { markBallotageSeen, refreshPoolerTodo, usePoolerTodo, onScheduledMovesChanged } from '@/components/usePoolerTodo'
 import BallotageTab from './BallotageTab'
@@ -1272,8 +1273,13 @@ export default function GestionEffectifsManager({
       )}
 
       {/* Ballotage gagné en attente de complétion (David, 2026-09-21) */}
-      {awardedClaims.filter(c => !cartClaimIds.has(c.id)).map(c => (
-        <div key={c.id} className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex flex-wrap items-center gap-3">
+      {awardedClaims.filter(c => !cartClaimIds.has(c.id)).map(c => {
+        // Date limite claire (David, 2026-12-27) : 23 h 59 le deuxième jour après l'attribution ;
+        // bandeau rouge dans les 12 dernières heures.
+        const left = hoursLeft(c.completionExpiresAt)
+        const urgent = left < 12
+        return (
+        <div key={c.id} className={`${urgent ? 'bg-red-50 border-red-300' : 'bg-amber-50 border-amber-200'} border rounded-lg p-4 flex flex-wrap items-center gap-3`}>
           <div className="flex-1 min-w-0 text-sm">
             <p className="font-semibold text-amber-800">
               Ballotage gagné : {c.playerName}
@@ -1281,8 +1287,12 @@ export default function GestionEffectifsManager({
                 <span className="font-normal text-amber-700"> ({[c.position, c.teamCode].filter(Boolean).join(', ')})</span>
               )}
             </p>
+            <p className={`mt-1 font-semibold ${urgent ? 'text-red-700' : 'text-amber-900'}`}>
+              À compléter d&apos;ici le {formatEndOfDayDeadline(c.completionExpiresAt)}{' '}
+              <span className="font-normal">({left < 1 ? "moins d'une heure" : `il reste ${left} h`})</span>
+            </p>
             <p className="text-xs text-amber-700 mt-0.5">
-              Ajoute-le à ton panier et complète au besoin (libération) pour rester conforme — 48 h pour agir, sinon l&apos;admin devra intervenir. Tu as changé d&apos;idée ? « Renoncer » le passe au prochain pooler qui l&apos;a réclamé.
+              Ajoute-le à ton panier et complète au besoin (libération) pour rester conforme. Passé ce délai, l&apos;admin devra intervenir. Tu as changé d&apos;idée ? « Renoncer » le passe au prochain pooler qui l&apos;a réclamé.
             </p>
             <p className="text-xs text-amber-700 mt-1">
               Tu veux qu&apos;il joue tout de suite ? Choisis « Ajouter (Actif) » et mets un joueur de sa position en réserve dans le même panier, même avec une demande de LTIR : tout s&apos;applique d&apos;un coup.
@@ -1305,7 +1315,8 @@ export default function GestionEffectifsManager({
             )}
           </div>
         </div>
-      ))}
+        )
+      })}
 
       {/* Joueurs sur LTIR de retour au jeu, à réintégrer (David, 2026-10-05) */}
       {ltirReturns.filter(w => projected?.ltir.some(e => e.playerId === w.playerId)).map(w => (

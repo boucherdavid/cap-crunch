@@ -9,6 +9,7 @@ import { undoableDeactivations, startedTeamsOnDate, REACTIVATION_DELAY_FILTER } 
 import { TIME_RE, etDateTimeToIso } from '@/lib/forcedEffectiveTime'
 import { getEffectiveCap } from '@/lib/capUtils'
 import { isRookieProtected } from '@/lib/rookieProtection'
+import { waiverCompletionExpiresAt } from '@/lib/waiverDeadline'
 import { fetchInjuriesByPlayerId, type InjuryInfo } from '@/lib/injuries'
 import { fetchAhlByPlayerId } from '@/lib/ahlAssignments'
 import { fetchScratchesByPlayerId } from '@/lib/lineupStatus'
@@ -302,6 +303,8 @@ export type AwardedClaim = {
   teamCode: string | null
   capNumber: number | null
   awardedAt: string
+  /** Minuit qui suit le dernier jour pour compléter (23 h 59 ET affiché — 2026-12-27). */
+  completionExpiresAt: string
 }
 
 // Claims de ballotage gagnés par ce pooler, en attente qu'il complète lui-même sa transaction
@@ -334,6 +337,7 @@ export async function getAwardedWaiverClaimsAction(saisonId: number, poolerId: s
     teamCode: c.players?.teams?.code ?? null,
     capNumber: c.players?.player_contracts?.find((ct: { season: string }) => ct.season === season)?.cap_number ?? null,
     awardedAt: c.awarded_at,
+    completionExpiresAt: waiverCompletionExpiresAt(c.awarded_at).toISOString(),
   }))
 }
 

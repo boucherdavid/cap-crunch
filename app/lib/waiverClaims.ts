@@ -8,10 +8,12 @@ import { getTodayET, addDaysToDate } from '@/lib/daily-recap'
 import { localMidnightUTC } from '@/lib/dateRanges'
 import { DEFAULT_WAIVER_CLAIM_DAYS } from '@/lib/waiverSettings'
 
-// Délai laissé au gagnant pour compléter lui-même sa transaction (voir resolveExpiredWaiverClaims
-// et resolveExpiredAwardedClaims plus bas) — même ordre de grandeur que les autres délais de
-// grâce de l'app (48h), pas besoin d'en faire un réglage admin distinct pour l'instant.
-const COMPLETION_GRACE_HOURS = 48
+import { waiverCompletionExpiresAt, WAIVER_COMPLETION_DAYS } from '@/lib/waiverDeadline'
+import { formatEndOfDayDeadline } from '@/lib/deadlineFormat'
+
+// Délai laissé au gagnant pour compléter lui-même sa transaction (voir resolveExpiredAwardedClaims
+// plus bas) : jusqu'à 23 h 59 ET le deuxième jour après l'attribution (David, 2026-12-27 —
+// remplace le délai roulant de 48 h), calculé par waiverCompletionExpiresAt().
 
 // Lien cliquable dans les courriels/push de ballotage (David, 2026-09-21) — même patron que
 // babillard/planification (`process.env.NEXT_PUBLIC_SITE_URL`, absolu requis pour un
@@ -273,29 +275,31 @@ export async function resolveExpiredWaiverClaims(saisonId: number) {
       body: `${label} : attribué à ${nameOf.get(winnerId) ?? '?'} (réclamé par ${claimants.join(', ')}).`,
       url: BALLOTAGE_TAB_PATH,
     }).catch(() => {}))
-    notifyWaiverWinner(winnerId, label)
+    notifyWaiverWinner(winnerId, label, now)
   }
 }
 
-function notifyWaiverWinner(winnerId: string, label: string) {
+function notifyWaiverWinner(winnerId: string, label: string, awardedAt: string) {
+  const deadline = formatEndOfDayDeadline(waiverCompletionExpiresAt(awardedAt))
   after(() => Promise.all([
     sendPushToUsers([winnerId], {
       title: 'Cap Crunch — Ballotage',
-      body: `Tu as remporté le ballotage pour ${label} — complète ta transaction dans Gestion d'effectifs (48 h).`,
+      body: `Tu as remporté le ballotage pour ${label} — complète ta transaction dans Gestion d'effectifs d'ici le ${deadline}.`,
       url: MOUVEMENTS_PATH,
     }).catch(() => {}),
     sendEmailToIds([winnerId], {
       subject: 'Cap Crunch — Ballotage remporté',
       html: `<p>Tu as remporté le ballotage pour <strong>${label}</strong>.</p>
-             <p>Rends-toi dans Gestion d'effectifs (onglet Mouvements) pour l'ajouter à ton alignement — un bandeau t'y attend avec le joueur déjà sélectionné. Ajoute au besoin une libération pour rester conforme. Tu as 48 h, après quoi l'admin devra intervenir manuellement.</p>${linkHtml(MOUVEMENTS_PATH)}`,
+             <p>Rends-toi dans Gestion d'effectifs (onglet Mouvements) pour l'ajouter à ton alignement — un bandeau t'y attend avec le joueur déjà sélectionné. Ajoute au besoin une libération pour rester conforme.</p>
+             <p><strong>Date limite : le ${deadline} (heure de l'Est).</strong> Ensuite, l'admin devra intervenir manuellement.</p>${linkHtml(MOUVEMENTS_PATH)}`,
     }).catch(() => {}),
   ]))
 }
 
 // Renoncer à un ballotage remporté (David, 2026-10-30 — demande d'un pooler) : permis au gagnant
-// tant qu'il n'a pas ajouté le joueur et que ses 48 h ne sont pas écoulées (ensuite, l'admin
+// tant qu'il n'a pas ajouté le joueur et que son délai n'est pas écoulé (ensuite, l'admin
 // tranche). Le joueur passe au réclamant suivant dans la priorité figée à la libération, avec
-// ses propres 48 h ; s'il n'y en a plus, il redevient un agent libre. Sa réclamation passe à
+// son propre délai ; s'il n'y en a plus, il redevient un agent libre. Sa réclamation passe à
 // 'refused' : elle ne compte plus si le suivant renonce à son tour.
 export async function renounceAwardedWaiverClaim(saisonId: number, waiverClaimId: number, poolerId: string): Promise<{ error?: string }> {
   const admin = createAdminClient()
@@ -306,8 +310,8 @@ export async function renounceAwardedWaiverClaim(saisonId: number, waiverClaimId
     .single()
   if (!claim || claim.pool_season_id !== saisonId) return { error: 'Ballotage introuvable.' }
   if (claim.status !== 'awarded' || claim.awarded_to_pooler_id !== poolerId) return { error: "Ce ballotage ne t'est pas attribué." }
-  if (!claim.awarded_at || Date.now() - new Date(claim.awarded_at).getTime() >= COMPLETION_GRACE_HOURS * 3_600_000) {
-    return { error: "Le délai de 48 h est écoulé : c'est maintenant l'admin qui décide." }
+  if (!claim.awarded_at || Date.now() >= waiverCompletionExpiresAt(claim.awarded_at).getTime()) {
+    return { error: "Le délai pour compléter est écoulé : c'est maintenant l'admin qui décide." }
   }
 
   const { data: requests } = await admin
@@ -340,12 +344,12 @@ export async function renounceAwardedWaiverClaim(saisonId: number, waiverClaimId
     body: `${nameOf.get(poolerId) ?? '?'} a renoncé à ${label} : ${outcome}.`,
     url: BALLOTAGE_TAB_PATH,
   }).catch(() => {}))
-  if (nextId) notifyWaiverWinner(nextId, label)
+  if (nextId) notifyWaiverWinner(nextId, label, now)
   return {}
 }
 
 // Filet de sécurité (David, 2026-09-21) — si le gagnant n'a pas complété sa transaction dans le
-// délai (COMPLETION_GRACE_HOURS), le claim passe 'blocked' pour que l'admin le traite
+// délai (waiverCompletionExpiresAt), le claim passe 'blocked' pour que l'admin le traite
 // manuellement via /admin/transactions, même philosophie que cap_signing_watch. Appelé
 // paresseusement au chargement de l'onglet Ballotage, comme resolveExpiredWaiverClaims.
 /** Ballotage complété à la main par l'admin (David, 2026-12-04, cas Crevier/Vincent) : une
@@ -363,19 +367,22 @@ export async function completeWaiverClaimBySigning(saisonId: number, playerId: n
 
 export async function resolveExpiredAwardedClaims(saisonId: number) {
   const admin = createAdminClient()
-  const cutoff = new Date(Date.now() - COMPLETION_GRACE_HOURS * 3_600_000).toISOString()
-
-  const { data: stale } = await admin
+  // Borne de lecture : un claim attribué il y a moins de WAIVER_COMPLETION_DAYS jours ne peut pas
+  // être échu ; la fin exacte (23 h 59 du dernier jour) est vérifiée ensuite, claim par claim.
+  const cutoff = new Date(Date.now() - WAIVER_COMPLETION_DAYS * 86_400_000).toISOString()
+  const { data: candidates } = await admin
     .from('waiver_claims')
-    .select('id')
+    .select('id, awarded_at')
     .eq('pool_season_id', saisonId)
     .eq('status', 'awarded')
     .lte('awarded_at', cutoff)
-  if (!stale || stale.length === 0) return
+  const stale = (candidates ?? []).filter(c =>
+    c.awarded_at && Date.now() >= waiverCompletionExpiresAt(c.awarded_at as string).getTime())
+  if (stale.length === 0) return
 
   const { data: blocked } = await admin.from('waiver_claims').update({
     status: 'blocked',
-    error_message: "Le gagnant n'a pas complété sa transaction dans le délai de 48 h — à traiter manuellement.",
+    error_message: "Le gagnant n'a pas complété sa transaction dans le délai — à traiter manuellement.",
   }).in('id', stale.map(c => c.id)).eq('status', 'awarded')
     .select('id, player_id, winner:poolers!awarded_to_pooler_id (name)')
   if (!blocked || blocked.length === 0) return
@@ -384,7 +391,7 @@ export async function resolveExpiredAwardedClaims(saisonId: number) {
   const adminIds = await loadAdminIds(admin)
   for (const b of blocked as unknown as { player_id: number; winner: { name: string } | null }[]) {
     const label = await playerLabel(admin, b.player_id)
-    const body = `${b.winner?.name ?? 'Le gagnant'} n'a pas complété le ballotage de ${label} dans le délai de 48 h — à traiter manuellement.`
+    const body = `${b.winner?.name ?? 'Le gagnant'} n'a pas complété le ballotage de ${label} dans le délai — à traiter manuellement.`
     after(() => Promise.all([
       sendPushToAdmins({ title: 'Cap Crunch — Ballotage bloqué', body, url: ADMIN_TRANSACTIONS_PATH }).catch(() => {}),
       sendEmailToIds(adminIds, { subject: 'Cap Crunch — Ballotage bloqué', html: `<p>${body}</p>${linkHtml(ADMIN_TRANSACTIONS_PATH)}` }).catch(() => {}),
@@ -403,7 +410,6 @@ async function loadAdminIds(admin: ReturnType<typeof createAdminClient>): Promis
 // encore roulée) → la lecture échoue, aucun rappel.
 const LAST_DAY_REMINDER_HOURS = 16       // ~8 h, heure de l'Est, le dernier jour réclamable
 const MIN_HOURS_AFTER_RELEASE = 6        // pas de rappel juste après l'avis de libération
-const COMPLETION_REMINDER_AFTER_HOURS = 24
 
 export async function sendWaiverReminders(saisonId: number) {
   const admin = createAdminClient()
@@ -446,17 +452,20 @@ export async function sendWaiverReminders(saisonId: number) {
     ]))
   }
 
-  // 2. Ballotage remporté, pas encore complété : rappel 24 h avant la fin des 48 h.
-  const cutoff = new Date(now - COMPLETION_REMINDER_AFTER_HOURS * 3_600_000).toISOString()
+  // 2. Ballotage remporté, pas encore complété : rappel le dernier jour (vers 8 h ET, comme le
+  // rappel 1), jusqu'à 23 h 59 (David, 2026-12-27 — remplace « 24 h avant la fin des 48 h »).
   const { data: awarded } = await admin
     .from('waiver_claims')
-    .select('id, player_id, awarded_to_pooler_id')
+    .select('id, player_id, awarded_to_pooler_id, awarded_at')
     .eq('pool_season_id', saisonId)
     .eq('status', 'awarded')
     .is('completion_reminder_sent_at', null)
-    .lte('awarded_at', cutoff)
   for (const c of awarded ?? []) {
-    if (!c.awarded_to_pooler_id) continue
+    if (!c.awarded_to_pooler_id || !c.awarded_at) continue
+    const expiresAt = waiverCompletionExpiresAt(c.awarded_at as string)
+    const expiresMs = expiresAt.getTime()
+    if (expiresMs <= now || expiresMs - now > LAST_DAY_REMINDER_HOURS * 3_600_000) continue
+    const deadline = formatEndOfDayDeadline(expiresAt)
     const { data: marked } = await admin.from('waiver_claims')
       .update({ completion_reminder_sent_at: new Date().toISOString() })
       .eq('id', c.id).eq('status', 'awarded').is('completion_reminder_sent_at', null).select('id')
@@ -466,12 +475,12 @@ export async function sendWaiverReminders(saisonId: number) {
     after(() => Promise.all([
       sendPushToUsers([winnerId], {
         title: 'Cap Crunch — Ballotage à compléter',
-        body: `Il te reste environ 24 h pour ajouter ${label} à ton alignement, sinon l'admin devra intervenir.`,
+        body: `Dernier jour pour ajouter ${label} à ton alignement : jusqu'au ${deadline}, sinon l'admin devra intervenir.`,
         url: MOUVEMENTS_PATH,
       }).catch(() => {}),
       sendEmailToIds([winnerId], {
         subject: 'Cap Crunch — Ballotage à compléter',
-        html: `<p>Tu as remporté <strong>${label}</strong> au ballotage, mais la transaction n'est pas encore complétée. Il te reste environ 24 h pour l'ajouter dans Gestion d'effectifs (onglet Mouvements), sinon l'admin devra intervenir.</p>${linkHtml(MOUVEMENTS_PATH)}`,
+        html: `<p>Tu as remporté <strong>${label}</strong> au ballotage, mais la transaction n'est pas encore complétée. C'est le dernier jour pour l'ajouter dans Gestion d'effectifs (onglet Mouvements) : <strong>jusqu'au ${deadline} (heure de l'Est)</strong>, sinon l'admin devra intervenir.</p>${linkHtml(MOUVEMENTS_PATH)}`,
       }).catch(() => {}),
     ]))
   }

@@ -21,6 +21,12 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 
 ### 2026-12-27
 
+**[Feat] — Ballotage remporté : date limite claire, 23 h 59 le 2e jour** (`lib/waiverDeadline.ts`, `lib/deadlineFormat.ts`, `lib/waiverClaims.ts`, `app/gestion-effectifs/GestionEffectifsManager.tsx`, `actions.ts`, `waiver-actions.ts`, `BallotageTab.tsx`, `components/pooler-todo-actions.ts`, `lib/deadlineSync.ts`, `app/aide/AideTabs.tsx`) :
+- Demande de David : indiquer clairement au gagnant jusqu'à quand il peut compléter. Règle changée à sa demande : plus de délai roulant de 48 h (16 h 09, 15 h 32…), mais 23 h 59 ET le deuxième jour après l'attribution (attribué lundi → mercredi 23 h 59), même si ça fait plus de 48 h.
+- Une seule fonction (`waiverCompletionExpiresAt`) pour le blocage, le renoncement, le rappel et l'affichage ; testée (fin de mois, changements d'heure). Rappel du gagnant : le dernier jour vers 8 h (au lieu de « 24 h avant »).
+- Affiché : bandeau de Mouvements (« À compléter d'ici le mercredi 30 décembre à 23 h 59 (il reste 31 h) », rouge sous 12 h), « À faire », avis push/courriel de l'attribution et du renoncement, rappel, historique de l'onglet Ballotage, `/aide`.
+- Ballotages déjà attribués : leur délai s'allonge jusqu'à 23 h 59, sans autre effet. Aucune migration.
+
 **[Feat] — Changements programmés : modifier et annuler plus facilement** (`app/gestion-effectifs/GestionEffectifsManager.tsx`, `app/gestion-effectifs/scheduled-actions.ts`, `lib/scheduledMoves.ts`, `components/PoolerTodoIndicator.tsx`, `components/pooler-todo-actions.ts`, `components/usePoolerTodo.ts`, `app/aide/AideTabs.tsx`) :
 - Demande de David : pouvoir annuler un changement programmé si on change d'idée. L'annulation existait (petit lien rouge, jusqu'à la veille) ; David a retenu les trois améliorations proposées.
 - Vrais boutons « Modifier » et « Annuler » sur la carte « Changements programmés » (confirmation qui nomme la date).

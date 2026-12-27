@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { waiverCompletionExpiresAt } from '@/lib/waiverDeadline'
 import { resolveExpiredWaiverClaims, resolveExpiredAwardedClaims, checkGuaranteedWaiverWinner, renounceAwardedWaiverClaim } from '@/lib/waiverClaims'
 
 export type WaiverClaimView = {
@@ -30,6 +31,8 @@ export type WaiverHistoryEntry = {
   status: string
   awardedToName: string | null
   resolvedAt: string | null
+  /** Ballotage attribué pas encore complété : fin du délai (2026-12-27). */
+  completionExpiresAt: string | null
   /** Admin seulement. */
   responses?: WaiverResponse[]
 }
@@ -118,6 +121,7 @@ export async function getWaiverClaimsAction(saisonId: number): Promise<{
     status: h.status,
     awardedToName: h.winner?.name ?? null,
     resolvedAt: h.resolved_at,
+    completionExpiresAt: h.status === 'awarded' && h.awarded_at ? waiverCompletionExpiresAt(h.awarded_at).toISOString() : null,
     responses: responsesByClaimId.get(h.id),
   }))
 

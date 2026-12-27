@@ -1220,9 +1220,9 @@ push à l'attribution (« attribué à W, réclamé par A, B »). Aucun avis par
   pooler pour ce joueur exact, sinon rejeté — empêche d'ajouter n'importe quel joueur sous cette
   étiquette. Une fois l'ajout réussi, le claim passe `resolved_claimed`.
 - **Renoncer à un ballotage remporté** (David, 2026-10-30 — demande d'un pooler) : bouton
-  « Renoncer » du bandeau de Mouvements, permis au gagnant pendant ses 48 h seulement (ensuite
+  « Renoncer » du bandeau de Mouvements, permis au gagnant pendant son délai seulement (ensuite
   `blocked`, l'admin décide). `renounceAwardedWaiverClaim()` : sa réclamation passe `refused`, le
-  claim va au réclamant suivant de `priority_snapshot` (nouvel `awarded_at`, 48 h, rappel remis à
+  claim va au réclamant suivant de `priority_snapshot` (nouvel `awarded_at`, nouveau délai, rappel remis à
   zéro, notifié) ou passe `resolved_unclaimed`. Mise à jour conditionnelle (double clic), avis aux admins.
 - **Garde-fou contre la signature directe d'un joueur au ballotage (David, 2026-09-21)** — un
   joueur avec un claim `open` ou `awarded` est exclu de la recherche libre-service normale
@@ -1231,8 +1231,10 @@ push à l'attribution (« attribué à W, réclamé par A, B »). Aucun avis par
   seul le bandeau ci-dessus peut l'ajouter, tant que la réclamation n'est pas résolue/expirée.
   Ne s'applique pas à l'admin (`/admin/transactions` reste le filet de sécurité, y compris pour
   compléter manuellement un claim `blocked` après le délai ci-dessous).
-- **Délai de grâce de 48h pour compléter (`COMPLETION_GRACE_HOURS`, `app/lib/waiverClaims.ts`)**
-  — si le gagnant n'a rien fait 48h après `awarded_at`, `resolveExpiredAwardedClaims()` passe le
+- **Délai pour compléter : 23 h 59 ET le 2e jour après l'attribution** (David, 2026-12-27 — ex-délai
+  roulant de 48 h, heure exacte trop confuse ; `waiverCompletionExpiresAt()`, `lib/waiverDeadline.ts`,
+  affichage `formatEndOfDayDeadline()`, `lib/deadlineFormat.ts` : bandeau (rouge sous 12 h), « À faire »,
+  avis, rappel du dernier jour, historique) — si le gagnant n'a rien fait à la fin du délai, `resolveExpiredAwardedClaims()` passe le
   claim à `status='blocked'` (`error_message` rempli) : l'admin traite alors manuellement via
   `/admin/transactions`, même philosophie que la protection recrue/`cap_signing_watch`
   ci-dessus. Une signature (`sign`) du joueur au gagnant dans `/admin/transactions` ferme le claim

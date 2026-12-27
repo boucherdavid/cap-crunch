@@ -3,6 +3,8 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { fetchLtirUnlockDays } from '@/lib/ltirReturns'
+import { waiverCompletionExpiresAt } from '@/lib/waiverDeadline'
+import { formatEndOfDayDeadline } from '@/lib/deadlineFormat'
 
 /**
  * Ce qui attend une action du pooler connecté (David, 2026-10-03) — alimente le bouton « À faire »
@@ -70,7 +72,7 @@ export async function getPoolerTodoAction(seenSince: string | null): Promise<Poo
       .in('status', ['pending_target', 'pending_completion'])
       .or(`proposer_pooler_id.eq.${me},target_pooler_id.eq.${me}`),
     db.from('waiver_claims')
-      .select('id, status, released_by_pooler_id, released_at, awarded_to_pooler_id, players (first_name, last_name)')
+      .select('id, status, released_by_pooler_id, released_at, awarded_to_pooler_id, awarded_at, players (first_name, last_name)')
       .eq('pool_season_id', season.id)
       .in('status', ['open', 'awarded']),
     db.from('waiver_claim_requests').select('waiver_claim_id').eq('pooler_id', me),
@@ -94,7 +96,7 @@ export async function getPoolerTodoAction(seenSince: string | null): Promise<Poo
   }
   type ClaimRow = {
     id: number; status: string; released_by_pooler_id: string | null; released_at: string
-    awarded_to_pooler_id: string | null; players: Named
+    awarded_to_pooler_id: string | null; awarded_at: string | null; players: Named
   }
   const items: PoolerTodoItem[] = []
   const now = Date.now()
@@ -165,7 +167,9 @@ export async function getPoolerTodoAction(seenSince: string | null): Promise<Poo
       items.push({
         key: `waiver-won-${c.id}`,
         title: `Ballotage remporté : ${fullName(c.players)}`,
-        detail: 'Ajoute-le à ton alignement (48 h pour agir).',
+        detail: c.awarded_at
+          ? `Ajoute-le à ton alignement d'ici le ${formatEndOfDayDeadline(waiverCompletionExpiresAt(c.awarded_at))}.`
+          : 'Ajoute-le à ton alignement.',
         href: EFFECTIFS,
       })
     } else if (c.status === 'open' && c.released_by_pooler_id !== me && !answered.has(c.id)
