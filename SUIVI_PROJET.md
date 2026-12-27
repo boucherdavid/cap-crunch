@@ -19,6 +19,15 @@ qu'un second inventaire dérive silencieusement de la réalité comme celui qui 
 jusqu'au 2026-07-17 (encore `/admin/joueurs`, `/admin/poolers`, `/admin/rosters` comme pages
 admin courantes, alors que ces routes avaient été consolidées en pages hub à onglets).
 
+### 2026-12-27
+
+**[Feat] — Changements programmés : modifier et annuler plus facilement** (`app/gestion-effectifs/GestionEffectifsManager.tsx`, `app/gestion-effectifs/scheduled-actions.ts`, `lib/scheduledMoves.ts`, `components/PoolerTodoIndicator.tsx`, `components/pooler-todo-actions.ts`, `components/usePoolerTodo.ts`, `app/aide/AideTabs.tsx`) :
+- Demande de David : pouvoir annuler un changement programmé si on change d'idée. Vrais boutons « Modifier » et « Annuler » sur la carte ; « Annuler » aussi dans le panneau « À faire » (joueurs listés) ; « Modifier » remet le lot dans le panier et le met à jour en place (`scheduleMovesAction({ replaceId })`, `validateSchedule({ excludeId })`).
+
+**[Fix] — Carte « Changements programmés » jamais affichée** (`lib/scheduledMoves.ts`) :
+- `listScheduledMoves()` embarquait `poolers!pooler_id (name)` sans clé étrangère : PGRST200, liste toujours vide depuis le 2026-12-11 (Gestion d'effectifs, Journal complet). Noms des poolers lus à part.
+- Promu seul sur `main` le 2026-12-27 (cherry-pick), validé par David ; le ballotage à 23 h 59 reste sur staging.
+
 ### 2026-12-20
 
 **[Feat] — Mise sur LTIR sans approbation quand le joueur est admissible** (`lib/rosterBatch.ts`, `lib/adminRosterNotice.ts`, `gestion-effectifs/GestionEffectifsManager.tsx`, `admin/effectifs/CorrectionsManager.tsx`, `admin/effectifs/page.tsx`, `admin/communaute/NotificationsList.tsx`, `aide/LtirRulesContent.tsx`) :

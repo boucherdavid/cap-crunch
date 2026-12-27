@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
-import type { PoolerTodo } from './pooler-todo-actions'
-import { refreshPoolerTodo } from './usePoolerTodo'
+import type { PoolerTodo, PoolerTodoItem } from './pooler-todo-actions'
+import { refreshPoolerTodo, notifyScheduledMovesChanged } from './usePoolerTodo'
+import { cancelScheduledMoveAction } from '@/app/gestion-effectifs/scheduled-actions'
 
 /** Pastilles des choses à faire : bleu = échanges, orange = ballotage (David, 2026-10-03). */
 export function TodoPills({ todo, compact = false }: { todo: Pick<PoolerTodo, 'trades' | 'waivers'>; compact?: boolean }) {
@@ -78,7 +79,9 @@ export default function PoolerTodoIndicator({ todo }: { todo: PoolerTodo }) {
               {todo.items.length === 0 && (
                 <p className="text-sm text-gray-400">Tout est à jour : aucun échange, ballotage ou retour de LTIR ne t&apos;attend.</p>
               )}
-              {todo.items.map(item => (
+              {todo.items.map(item => item.lines ? (
+                <ScheduledTodoCard key={item.key} item={item} onNavigate={() => setOpen(false)} />
+              ) : (
                 <Link
                   key={item.key}
                   href={item.href}
@@ -100,5 +103,46 @@ export default function PoolerTodoIndicator({ todo }: { todo: PoolerTodo }) {
         </>
       )}
     </>
+  )
+}
+
+/** Changement programmé : liste des joueurs et bouton « Annuler » jusqu'à la veille
+ * (David, 2026-12-27). Pas un lien entier : un bouton ne peut pas être dans un lien. */
+function ScheduledTodoCard({ item, onNavigate }: { item: PoolerTodoItem; onNavigate: () => void }) {
+  const [isPending, startTransition] = useTransition()
+  const [error, setError] = useState<string | null>(null)
+
+  function handleCancel() {
+    const id = item.cancelScheduledId
+    if (!id || !confirm(`${item.title} : l'annuler ?`)) return
+    setError(null)
+    startTransition(async () => {
+      const result = await cancelScheduledMoveAction(id)
+      if (result.error) { setError(result.error); return }
+      refreshPoolerTodo()
+      notifyScheduledMovesChanged()
+    })
+  }
+
+  return (
+    <div className="bg-white rounded-lg border border-gray-200 p-4">
+      <p className="text-sm font-semibold text-gray-800">{item.title}</p>
+      <ul className="text-sm text-gray-700 mt-1 space-y-0.5">
+        {item.lines?.map((l, i) => <li key={i}>{l}</li>)}
+      </ul>
+      <p className="text-sm mt-1 text-gray-600">{item.detail}</p>
+      {error && <p className="text-sm text-red-700 mt-1">{error}</p>}
+      <div className="flex items-center gap-3 mt-3">
+        {item.cancelScheduledId && (
+          <button type="button" onClick={handleCancel} disabled={isPending}
+            className="border border-red-300 text-red-700 px-3 py-1.5 rounded text-sm font-medium hover:bg-red-50 disabled:opacity-50">
+            {isPending ? 'En cours...' : 'Annuler'}
+          </button>
+        )}
+        <Link href={item.href} onClick={onNavigate} className="text-sm text-blue-600 hover:text-blue-800">
+          Voir dans Gestion d&apos;effectifs →
+        </Link>
+      </div>
+    </div>
   )
 }

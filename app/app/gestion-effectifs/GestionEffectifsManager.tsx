@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useRef, useTransition } from 'react'
 import MovementHistoryPanel from '@/components/MovementHistoryPanel'
 import RosterPreview from './RosterPreview'
 import { TodoPills } from '@/components/PoolerTodoIndicator'
-import { markBallotageSeen, refreshPoolerTodo, usePoolerTodo } from '@/components/usePoolerTodo'
+import { markBallotageSeen, refreshPoolerTodo, usePoolerTodo, onScheduledMovesChanged } from '@/components/usePoolerTodo'
 import BallotageTab from './BallotageTab'
 import { renounceAwardedWaiverClaimAction } from './waiver-actions'
 import TradeOffersTab, { type TradeDraft, type TradePrefill } from './TradeOffersTab'
@@ -476,6 +476,8 @@ export default function GestionEffectifsManager({
   const [scheduleWindow, setScheduleWindow]     = useState<ScheduleWindow | null>(null)
   const [scheduledMoves, setScheduledMoves]     = useState<ScheduledMoveView[]>([])
   const [scheduleSuccess, setScheduleSuccess]   = useState<string | null>(null)
+  // Lot programmé en cours de modification (David, 2026-12-27) : son contenu est dans le panier.
+  const [editingMove, setEditingMove]           = useState<ScheduledMoveView | null>(null)
   const scheduleAsOf = scheduleMode && scheduleDate ? new Date(`${scheduleDate}T12:00:00Z`) : undefined
 
   // Admin date override
@@ -617,6 +619,7 @@ export default function GestionEffectifsManager({
     if (!poolerId) { setRoster(null); return }
     setLoadingRoster(true)
     setCart([])
+    setEditingMove(null)
     resetAddForm()
     setSuccess(false)
     setError(null)
@@ -649,6 +652,17 @@ export default function GestionEffectifsManager({
       setScheduleDate(d => d || w.minDate)
     }).catch(() => {})
   }, [poolerId, saisonId, activeTab])
+
+  // Annulation depuis le panneau « À faire » (David, 2026-12-27) : relire la liste.
+  useEffect(() => {
+    if (!poolerId) return
+    return onScheduledMovesChanged(() => {
+      listScheduledMovesAction(poolerId, saisonId).then(moves => {
+        setScheduledMoves(moves)
+        setEditingMove(m => m && moves.some(x => x.id === m.id && x.status === 'pending') ? m : null)
+      }).catch(() => {})
+    })
+  }, [poolerId, saisonId])
 
   // Demandes de LTIR en attente (David, 2026-09-23) — même second déclencheur que les claims
   // de ballotage ci-dessus (l'admin peut approuver/rejeter pendant qu'on est déjà sur l'onglet).
@@ -901,9 +915,11 @@ export default function GestionEffectifsManager({
     startTransition(async () => {
       const result = await scheduleMovesAction({
         poolerId, saisonId, effectiveDate: scheduleDate, actions: cart.map(cartItemToInput),
+        replaceId: editingMove?.id,
       })
       if (result.error) { setError(result.error); return }
       setScheduleSuccess(result.success ?? 'Changement programmé.')
+      setEditingMove(null)
       setCart([])
       resetAddForm()
       setScheduledMoves(await listScheduledMovesAction(poolerId, saisonId))
@@ -911,15 +927,51 @@ export default function GestionEffectifsManager({
     })
   }
 
-  function handleCancelScheduled(id: number) {
-    if (!confirm('Annuler ce changement programmé ?')) return
+  function handleCancelScheduled(move: ScheduledMoveView) {
+    if (!confirm(`Annuler le changement programmé du ${fmtScheduledDay(move.effectiveDate)} ?`)) return
+    setError(null)
+    setScheduleSuccess(null)
     startTransition(async () => {
-      const result = await cancelScheduledMoveAction(id)
+      const result = await cancelScheduledMoveAction(move.id)
       if (result.error) { setError(result.error); return }
+      if (editingMove?.id === move.id) { setEditingMove(null); setCart([]) }
       setScheduledMoves(await listScheduledMovesAction(poolerId, saisonId))
       refreshPoolerTodo()
     })
   }
+  // Modifier un lot programmé (David, 2026-12-27) : ses changements reviennent dans le panier, à
+  // la même date ; « Enregistrer la modification » met le lot à jour en place.
+  function handleEditScheduled(move: ScheduledMoveView) {
+    if (!roster) return
+    if (cart.length > 0 && !confirm('Ton panier actuel sera remplacé par ce changement programmé. Continuer ?')) return
+    const base = [...roster.actifs, ...roster.reservistes, ...roster.ltir, ...roster.recrues]
+    const items: CartItem[] = []
+    for (const it of move.items) {
+      const e = base.find(x => x.id === it.entryId)
+      if (!e) { setError(`${it.playerName} n'est plus dans ton alignement : annule plutôt ce changement.`); return }
+      items.push({
+        localId: `sched-${move.id}-${it.entryId}`, type: 'change_status',
+        label: `Statut : ${e.lastName}, ${e.firstName} → ${STATUS_SHORT[it.newType]}`,
+        entry1: e, newType1: it.newType,
+      })
+    }
+    setError(null)
+    setSuccess(false)
+    setScheduleSuccess(null)
+    resetAddForm()
+    setCart(items)
+    setScheduleMode(true)
+    setForceDateEnabled(false)
+    setScheduleDate(move.effectiveDate)
+    setEditingMove(move)
+  }
+
+  function handleAbandonEdit() {
+    setEditingMove(null)
+    setCart([])
+    resetAddForm()
+  }
+
 
   // Pré-remplit le formulaire « Retour LTIR » avec le joueur du bandeau (David, 2026-10-05).
   function handlePrepareLtirReturn(playerId: number) {
@@ -1305,7 +1357,8 @@ export default function GestionEffectifsManager({
 
       {/* Changements programmés (David, 2026-12-11) */}
       {roster && scheduledMoves.length > 0 && (
-        <ScheduledMovesList moves={scheduledMoves} onCancel={handleCancelScheduled} disabled={isPending} />
+        <ScheduledMovesList moves={scheduledMoves} onCancel={handleCancelScheduled} onEdit={handleEditScheduled}
+          editingId={editingMove?.id ?? null} disabled={isPending} />
       )}
 
       {/* Quand : maintenant ou à une date à venir */}
@@ -1314,7 +1367,7 @@ export default function GestionEffectifsManager({
           <p className="text-sm font-semibold text-gray-700">Quand ?</p>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
             <label className="flex items-center gap-2">
-              <input type="radio" name="when" checked={!scheduleMode} onChange={() => { setScheduleMode(false); setScheduleSuccess(null) }} />
+              <input type="radio" name="when" checked={!scheduleMode} disabled={!!editingMove} onChange={() => { setScheduleMode(false); setScheduleSuccess(null) }} />
               Maintenant
             </label>
             <label className="flex items-center gap-2">
@@ -1331,9 +1384,16 @@ export default function GestionEffectifsManager({
               className="border border-gray-300 rounded px-3 py-1.5 text-sm disabled:opacity-50"
             />
           </div>
+          {editingMove && (
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-blue-50 border border-blue-200 rounded p-3 text-sm text-blue-800">
+              <span>Tu modifies le changement programmé du {fmtScheduledDay(editingMove.effectiveDate)}. Ajoute ou retire des changements, ou change la date, puis enregistre.</span>
+              <button onClick={handleAbandonEdit} disabled={isPending}
+                className="text-sm text-blue-700 underline hover:text-blue-900 disabled:opacity-50">Abandonner la modification</button>
+            </div>
+          )}
           {scheduleMode && (
             <p className="text-xs text-gray-500">
-              Changements de statut seulement (actif, réserviste, banque de recrues), jusqu&apos;à {scheduleWindow?.maxDays ?? 7}{' '}jours à l&apos;avance. Ils s&apos;appliquent ce jour-là avant les matchs, avec les règles habituelles vérifiées à nouveau. Tu peux les annuler jusqu&apos;à la veille ; un mouvement immédiat qui touche un de ces joueurs les annule.
+              Changements de statut seulement (actif, réserviste, banque de recrues), jusqu&apos;à {scheduleWindow?.maxDays ?? 7}{' '}jours à l&apos;avance. Ils s&apos;appliquent ce jour-là avant les matchs, avec les règles habituelles vérifiées à nouveau. Tu peux les modifier ou les annuler jusqu&apos;à la veille ; un mouvement immédiat qui touche un de ces joueurs les annule.
             </p>
           )}
         </div>
@@ -1477,7 +1537,7 @@ export default function GestionEffectifsManager({
             <div className="flex flex-col items-end gap-1 shrink-0">
               <button onClick={handleSchedule} disabled={!canSchedule}
                 className="bg-blue-600 text-white px-5 py-2 rounded font-medium text-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed">
-                {isPending ? 'En cours...' : 'Programmer'}
+                {isPending ? 'En cours...' : editingMove ? 'Enregistrer la modification' : 'Programmer'}
               </button>
               {!cartSchedulable && <span className="text-xs text-red-600">Seuls les changements de statut peuvent être programmés</span>}
             </div>
@@ -1675,9 +1735,11 @@ function fmtScheduledDay(day: string): string {
   return new Date(`${day}T12:00:00Z`).toLocaleDateString('fr-CA', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' })
 }
 
-function ScheduledMovesList({ moves, onCancel, disabled }: {
+function ScheduledMovesList({ moves, onCancel, onEdit, editingId, disabled }: {
   moves: ScheduledMoveView[]
-  onCancel: (id: number) => void
+  onCancel: (move: ScheduledMoveView) => void
+  onEdit: (move: ScheduledMoveView) => void
+  editingId: number | null
   disabled: boolean
 }) {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' })
@@ -1695,8 +1757,20 @@ function ScheduledMovesList({ moves, onCancel, disabled }: {
                   <span className={`text-xs px-1.5 py-0.5 rounded ${st.cls}`}>{st.label}</span>
                 </div>
                 {m.status === 'pending' && m.effectiveDate > today && (
-                  <button onClick={() => onCancel(m.id)} disabled={disabled}
-                    className="text-xs text-red-600 hover:text-red-800 disabled:opacity-50">Annuler</button>
+                  editingId === m.id ? (
+                    <span className="text-xs text-blue-700 font-medium">En cours de modification</span>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <button onClick={() => onEdit(m)} disabled={disabled}
+                        className="border border-blue-300 text-blue-700 px-3 py-1.5 rounded text-sm font-medium hover:bg-blue-50 disabled:opacity-50">
+                        Modifier
+                      </button>
+                      <button onClick={() => onCancel(m)} disabled={disabled}
+                        className="border border-red-300 text-red-700 px-3 py-1.5 rounded text-sm font-medium hover:bg-red-50 disabled:opacity-50">
+                        Annuler
+                      </button>
+                    </div>
+                  )
                 )}
               </div>
               <ul className="text-sm text-gray-700 space-y-0.5">
