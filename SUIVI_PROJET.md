@@ -26,6 +26,7 @@ admin courantes, alors que ces routes avaient été consolidées en pages hub à
 - Une seule fonction (`waiverCompletionExpiresAt`) pour le blocage, le renoncement, le rappel et l'affichage ; testée (fin de mois, changements d'heure). Rappel du gagnant : le dernier jour vers 8 h (au lieu de « 24 h avant »).
 - Affiché : bandeau de Mouvements (« À compléter d'ici le mercredi 30 décembre à 23 h 59 (il reste 31 h) », rouge sous 12 h), « À faire », avis push/courriel de l'attribution et du renoncement, rappel, historique de l'onglet Ballotage, `/aide`.
 - Ballotages déjà attribués : leur délai s'allonge jusqu'à 23 h 59, sans autre effet. Aucune migration.
+- Validé par David et promu sur `main` le 2026-12-27 (fusion de staging, avec le simulateur de barème, masqué en prod).
 
 **[Feat] — Changements programmés : modifier et annuler plus facilement** (`app/gestion-effectifs/GestionEffectifsManager.tsx`, `app/gestion-effectifs/scheduled-actions.ts`, `lib/scheduledMoves.ts`, `components/PoolerTodoIndicator.tsx`, `components/pooler-todo-actions.ts`, `components/usePoolerTodo.ts`, `app/aide/AideTabs.tsx`) :
 - Demande de David : pouvoir annuler un changement programmé si on change d'idée. L'annulation existait (petit lien rouge, jusqu'à la veille) ; David a retenu les trois améliorations proposées.
